@@ -1160,6 +1160,7 @@ document.addEventListener('click', async (e) => {
   }
   if (act === 'openfolder') { await safe(api.openFolder(a.dataset.what)); return; }
   if (act === 'logs-refresh' || act === 'logs-all' || act === 'logs-copy') { await logsAct(act); return; }
+  if (act === 'vers-retry') { S.vers.error = null; if (S.view === 'newinstall') renderNewInstall(); else await loadVersions(); return; }
   if (act === 'upskin') {
     const r = await safe(api.skins.upload());
     if (!r) return;

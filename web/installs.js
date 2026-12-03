@@ -8,7 +8,7 @@ const INST = () => (S.instUi = S.instUi || { menu: null, confirm: null, edit: nu
 /* ---------- новая установка ---------- */
 function renderNewInstall() {
   const n = NI();
-  if (!S.vers.list && !S.vers.loading) loadVersions().then(() => { if (S.view === 'newinstall') renderNewInstall(); });
+  if (!S.vers.list && !S.vers.loading && !S.vers.error) loadVersions().then(() => { if (S.view === 'newinstall') renderNewInstall(); });
   const all = S.vers.list || [];
   const list = all.filter((v) => v.type === 'release' || (n.snap && v.type === 'snapshot'));
   if (!n.ver && S.vers.latest) n.ver = S.vers.latest;
@@ -24,6 +24,7 @@ function renderNewInstall() {
         <input class="input" id="niName" placeholder="${tr('ni_default_name')}" maxlength="40" value="${esc(n.name)}">
         <div class="ni-row"><span class="cap">${tr('ni_version')}</span>
           <label class="ni-snap"><input type="checkbox" data-ni-snap ${n.snap ? 'checked' : ''}> ${tr('ni_snapshots')}</label></div>
+        ${S.vers.error ? `<div class="ni-row"><span class="muted">${esc(S.vers.error)}</span><button class="btn small" data-act="vers-retry">${tr('app_retry')}</button></div>` : ''}
         <select class="input" id="niVer">${list.length ? '' : `<option value="">${tr('ni_pick_version')}</option>`}${list.map((v) => `<option value="${esc(v.id)}" ${n.ver === v.id ? 'selected' : ''}>${esc(v.id)}</option>`).join('')}</select>
         <span class="cap">${tr('ni_game_type')}</span>
         <div class="ni-seg">${NI_LOADERS.map(([k, l]) => `<button class="${n.loader === k ? 'on' : ''}" data-ni-loader="${k}">${l}</button>`).join('')}</div>
@@ -93,7 +94,7 @@ async function openInstEdit(key) {
   INST().edit = { id: rec.id, name: rec.name, version: rec.version, loader: rec.loader, ramGb: rec.ramGb || null, jvmArgs: rec.jvmArgs || '', javaPath: rec.javaPath || '' };
   INST().editErr = '';
   paintInstEdit();
-  if (!S.vers.list && !S.vers.loading) loadVersions().then(() => paintInstEdit());
+  if (!S.vers.list && !S.vers.loading && !S.vers.error) loadVersions().then(() => paintInstEdit());
 }
 function paintInstEdit() {
   const e = INST().edit; if (!e) return;
