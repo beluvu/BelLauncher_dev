@@ -11,7 +11,7 @@
 #define MyAppExe "BeluvuLauncher.exe"
 
 [Setup]
-AppId={707B49B5-2B03-43C0-B0BD-961C2E3D3D1D}
+AppId={{707B49B5-2B03-43C0-B0BD-961C2E3D3D1D}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
