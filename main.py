@@ -120,6 +120,9 @@ def main():
         api = Api()
         holder['api'] = api
         _log('main: api created')
+        # ярлык на рабочем столе — в фоне, окно не ждёт PowerShell
+        from beluvu import shortcut
+        threading.Thread(target=shortcut.ensure_once, daemon=True).start()
         url = _index_url()
         _log('url=' + url)
 
