@@ -193,8 +193,9 @@ class Api:
             info = update.check()
             if not info['available']:
                 return {'ok': False, 'error': 'Новая версия не нужна: у тебя последняя'}
-            dest = update.download(info['url'], info['sha256'], info['size'], update.new_exe_path())
-            update.apply(dest)
+            update.app_dir()  # проверка заранее: вне собранной версии скачивать незачем
+            dest = update.download(info['url'], info['sha256'], info['size'], update.zip_path())
+            update.stage_and_apply(dest)
         except update.UpdateError as e:
             return {'ok': False, 'error': str(e)}
         if self._window is not None:

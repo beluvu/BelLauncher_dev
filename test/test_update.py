@@ -58,14 +58,35 @@ class ApplyTests(unittest.TestCase):
     def test_refuses_when_not_frozen(self):
         with mock.patch('sys.frozen', False, create=True):
             with self.assertRaises(update.UpdateError):
-                update.apply('C:\\tmp\\new.exe')
+                update.app_dir()
 
-    def test_script_replaces_and_restarts(self):
-        s = update.build_script('C:\\d\\new.exe', 'C:\\g\\BeluvuLauncher.exe', 4242)
-        self.assertIn('PID eq 4242', s)
-        self.assertIn('move /Y "C:\\d\\new.exe" "C:\\g\\BeluvuLauncher.exe"', s)
-        self.assertIn('start "" "C:\\g\\BeluvuLauncher.exe"', s)
-        self.assertIn('\r\n', s)
+    def test_safe_extract_blocks_traversal(self):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            z.writestr('BeluvuLauncher/../../evil.txt', 'x')
+        with tempfile.TemporaryDirectory() as tmp:
+            zp = os.path.join(tmp, 'u.zip')
+            with open(zp, 'wb') as f:
+                f.write(buf.getvalue())
+            with self.assertRaises(update.UpdateError):
+                update.safe_extract(zp, os.path.join(tmp, 'out'))
+
+    def test_find_root_accepts_nested_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, 'BeluvuLauncher'))
+            open(os.path.join(tmp, 'BeluvuLauncher', 'BeluvuLauncher.exe'), 'w').close()
+            self.assertEqual(update.find_root(tmp), os.path.join(tmp, 'BeluvuLauncher'))
+
+    def test_swap_keeps_installer_uninstaller(self):
+        s = update.swap_script('C:\\n\\root', 'C:\\n', 'C:\\L\\Beluvu Launcher', 1)
+        self.assertIn('unins000.exe" "C:\\L\\Beluvu Launcher\\unins000.exe"', s)
+
+    def test_find_root_rejects_missing_exe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(update.UpdateError):
+                update.find_root(tmp)
 
 
 if __name__ == '__main__':

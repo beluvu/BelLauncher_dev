@@ -1,7 +1,8 @@
 """Удаление лаунчера с этого компьютера. Аккаунт на сервере остаётся: войти можно по нику и паролю.
 
 Лаунчер не может стереть сам себя, пока работает, поэтому батник ждёт выхода процесса,
-удаляет данные (и, если выбрано, игру со сборками) и сам exe, затем удаляет себя.
+удаляет данные (и, если выбрано, игру со сборками), затем папку самого лаунчера.
+Если лаунчер поставлен установщиком (есть unins000.exe), удаление отдаём ему: он уберёт ярлыки и записи.
 """
 import os
 import sys
@@ -20,8 +21,8 @@ def _rm_lines(path, is_dir):
     return f'if exist "{path}" del /F /Q "{path}"\r\n'
 
 
-def script(data_dir, exe_path, pid, remove_games):
-    """Текст батника. exe_path — None, если лаунчер запущен не из собранного exe."""
+def script(data_dir, app_dir, pid, remove_games):
+    """Текст батника. app_dir — папка установленного лаунчера, None, если запущен не из собранной версии."""
     items = list(LAUNCHER_ITEMS) + (list(GAME_ITEMS) if remove_games else [])
     lines = [
         '@echo off\r\n',
@@ -44,31 +45,36 @@ def script(data_dir, exe_path, pid, remove_games):
         lines.append(_rm_lines(p, is_dir=not name.endswith('.json') and name != 'install.id'))
     # если папка данных пуста, убираем и её
     lines.append(f'rmdir "{data_dir}" >nul 2>nul\r\n')
-    if exe_path:
-        # exe удаляется уже после выхода процесса; батник удаляет себя последним
-        lines.append(f'set /a tries=0\r\n')
-        lines.append(':exe\r\n')
-        lines.append(f'del /F /Q "{exe_path}" >nul 2>nul\r\n')
-        lines.append(f'if exist "{exe_path}" (\r\n')
+    if app_dir:
+        unins = os.path.join(app_dir, 'unins000.exe')
+        # установщик Inno Setup сам уберёт файлы, ярлыки и запись в «Программы и компоненты»
+        lines.append(f'if exist "{unins}" (\r\n')
+        lines.append(f'  "{unins}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n')
+        lines.append(')\r\n')
+        # иначе убираем папку сами; она может держаться несколько секунд, поэтому повторяем
+        lines.append('set /a tries=0\r\n')
+        lines.append(':app\r\n')
+        lines.append(f'if exist "{app_dir}" rmdir /S /Q "{app_dir}" >nul 2>nul\r\n')
+        lines.append(f'if exist "{app_dir}" (\r\n')
         lines.append('  set /a tries+=1\r\n')
         lines.append('  if %tries% GEQ 60 goto done\r\n')
-        lines.append('  timeout /t 1 /nobreak >nul & goto exe\r\n')
+        lines.append('  timeout /t 1 /nobreak >nul & goto app\r\n')
         lines.append(')\r\n')
     lines.append(':done\r\n')
     lines.append('del "%~f0"\r\n')
     return ''.join(lines)
 
 
-def start(remove_games, data_dir=None, exe_path=None):
-    """Запускает батник. Возвращает путь к нему. Вне собранного exe пишет только в папку данных (для проверки)."""
+def start(remove_games, data_dir=None, app_dir=None):
+    """Запускает батник. Возвращает путь к нему. Вне собранной версии трогает только папку данных."""
     import subprocess
     import tempfile
     data_dir = data_dir or paths.data()
-    if exe_path is None and getattr(sys, 'frozen', False):
-        exe_path = sys.executable
+    if app_dir is None and getattr(sys, 'frozen', False):
+        app_dir = os.path.dirname(os.path.abspath(sys.executable))
     bat_dir = tempfile.mkdtemp(prefix='beluvu-uninstall-')
     bat = os.path.join(bat_dir, 'uninstall.bat')
     with open(bat, 'w', encoding='utf-8', newline='') as f:
-        f.write(script(data_dir, exe_path, os.getpid(), remove_games))
+        f.write(script(data_dir, app_dir, os.getpid(), remove_games))
     subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000 | 0x00000008, close_fds=True)
     return bat

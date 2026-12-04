@@ -61,6 +61,9 @@ def ensure_once(run=subprocess.run):
     Из исходников (python main.py) ничего не делает. Ошибку не показываем: это не критично."""
     if not getattr(sys, 'frozen', False):
         return False
+    # поставлен установщиком: ярлыки создал он (с учётом выбора пользователя)
+    if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), 'unins000.exe')):
+        return False
     if already_done():
         return False
     try:

@@ -44,6 +44,14 @@ class ShortcutTest(unittest.TestCase):
             self.assertFalse(shortcut.ensure_once(run=run))
         run.assert_not_called()
 
+    def test_skips_when_installer_made_shortcuts(self):
+        run = mock.Mock()
+        open(os.path.join(os.path.dirname(self.exe), 'unins000.exe'), 'w').close()
+        with mock.patch.object(shortcut.sys, 'frozen', True, create=True), \
+             mock.patch.object(shortcut.sys, 'executable', self.exe):
+            self.assertFalse(shortcut.ensure_once(run=run))
+        run.assert_not_called()
+
     def test_ensure_once_creates_then_marks(self):
         run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout='x', stderr=''))
         with mock.patch.object(shortcut.sys, 'frozen', True, create=True), \
