@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Тег релиза, например v1.1.0'
+        description: 'Тег релиза, например v1.2.0'
         required: true
-        default: 'v1.1.0'
+        default: 'v1.2.0'
 
 permissions:
   contents: write
@@ -31,30 +31,51 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s test
 
-      - name: Build exe
+      - name: Build folder (onedir)
         run: >
-          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          python -m PyInstaller --noconfirm --clean --onedir --windowed
           --name "BeluvuLauncher" --icon "assets\icon.ico"
           --add-data "web;web" --add-data "agent;agent"
           --exclude-module tkinter --exclude-module unittest --exclude-module pydoc
           --collect-all webview --collect-all PyQt6 main.py
 
-      - name: Checksum
+      - name: Zip for updates
+        shell: pwsh
+        run: Compress-Archive -Path 'dist\BeluvuLauncher' -DestinationPath 'dist\BeluvuLauncher.zip' -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ver = python -c "from beluvu.config import APP_VERSION; print(APP_VERSION)"
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe не найден после установки Inno Setup' }
+          & $iscc "/DMyAppVersion=$ver" 'installer\BeluvuLauncher.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Сборка установщика не удалась' }
+
+      - name: Checksums
         id: sum
         shell: pwsh
         run: |
-          $f = "dist/BeluvuLauncher.exe"
-          $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-          $s = (Get-Item $f).Length
-          "sha256=$h" >> $env:GITHUB_OUTPUT
-          "size=$s" >> $env:GITHUB_OUTPUT
-          "sha256: $h  size: $s" >> $env:GITHUB_STEP_SUMMARY
+          $z = 'dist/BeluvuLauncher.zip'
+          $zh = (Get-FileHash $z -Algorithm SHA256).Hash.ToLower()
+          $zs = (Get-Item $z).Length
+          "sha256=$zh" >> $env:GITHUB_OUTPUT
+          "size=$zs" >> $env:GITHUB_OUTPUT
+          "zip sha256: $zh  size: $zs" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/BeluvuLauncher.exe
+          files: |
+            dist/BeluvuLauncher.zip
+            dist/BeluvuLauncherSetup.exe
           tag_name: ${{ inputs.version || github.ref_name }}
           body: |
-            sha256: ${{ steps.sum.outputs.sha256 }}
-            size: ${{ steps.sum.outputs.size }}
+            Установщик: BeluvuLauncherSetup.exe. Для автообновления лаунчера нужен zip.
+            Ссылка для обновления (zip): https://github.com/${{ github.repository }}/releases/download/${{ inputs.version || github.ref_name }}/BeluvuLauncher.zip
+            sha256 (zip): ${{ steps.sum.outputs.sha256 }}
+            size (zip): ${{ steps.sum.outputs.size }}
