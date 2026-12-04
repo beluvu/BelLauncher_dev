@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beluvu Launcher — лаунчер Minecraft</title>
+<meta name="description" content="Beluvu Launcher: установка версий Minecraft, моды и сборки из Modrinth, скины, друзья и чат. Бесплатно для Windows.">
+<link rel="icon" href="assets/favicon.ico">
+<style>
+  :root {
+    --bg: #eef5fc;
+    --panel: #ffffff;
+    --line: rgba(10, 98, 200, .14);
+    --text: #0c1b2e;
+    --muted: #4a5d74;
+    --accent: #0a62c8;
+    --accent-strong: #0a62c8;
+    --accent-soft: rgba(10, 98, 200, .10);
+    --shadow: 0 10px 30px rgba(10, 62, 130, .12);
+    --on-accent: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #060b14;
+      --panel: #101b2e;
+      --line: rgba(79, 195, 255, .16);
+      --text: #eaf6ff;
+      --muted: #9fb6cc;
+      --accent: #4fc3ff;
+      --accent-strong: #4fc3ff;
+      --accent-soft: rgba(79, 195, 255, .12);
+      --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+      --on-accent: #04101d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #060b14;
+    --panel: #101b2e;
+    --line: rgba(79, 195, 255, .16);
+    --text: #eaf6ff;
+    --muted: #9fb6cc;
+    --accent: #4fc3ff;
+    --accent-strong: #4fc3ff;
+    --accent-soft: rgba(79, 195, 255, .12);
+    --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    --on-accent: #04101d;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .top .wrap { display: flex; align-items: center; gap: 16px; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; color: var(--text); }
+  .brand img { width: 34px; height: 34px; }
+  nav.links { margin-left: auto; display: flex; gap: 18px; }
+  nav.links a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav.links a:hover { color: var(--text); }
+  @media (max-width: 640px) { nav.links { display: none; } }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 20px; border-radius: 12px; border: 1px solid transparent;
+    font: 600 16px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-decoration: none; cursor: pointer;
+    background: var(--accent); color: var(--on-accent); transition: transform .12s, opacity .12s;
+  }
+  .btn:hover { transform: translateY(-1px); opacity: .92; }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+  .btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+
+  .hero { padding: 72px 0 56px; text-align: center; }
+  .hero img.big { width: 112px; height: 112px; margin-bottom: 18px; filter: drop-shadow(var(--shadow)); }
+  .hero h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 0 14px; letter-spacing: -.02em; }
+  .hero p.lead { color: var(--muted); font-size: 19px; max-width: 640px; margin: 0 auto 28px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .meta { margin-top: 16px; color: var(--muted); font-size: 14px; }
+
+  section { padding: 48px 0; }
+  section h2 { font-size: clamp(24px, 3.4vw, 32px); margin: 0 0 8px; letter-spacing: -.01em; }
+  section .sub { color: var(--muted); margin: 0 0 26px; }
+
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px; box-shadow: var(--shadow);
+  }
+  .card .ico {
+    width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; margin-bottom: 14px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .steps { counter-reset: s; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .step { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; position: relative; }
+  .step::before {
+    counter-increment: s; content: counter(s);
+    display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent); color: var(--on-accent); font-weight: 700; margin-bottom: 12px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: 17px; }
+  .step p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .split { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+  ul.check { list-style: none; padding: 0; margin: 0; }
+  ul.check li { padding: 6px 0 6px 28px; position: relative; color: var(--muted); }
+  ul.check li::before {
+    content: "✓"; position: absolute; left: 0; top: 6px; color: var(--accent); font-weight: 700;
+  }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="">Beluvu Launcher</a>
+    <nav class="links">
+      <a href="#features">Возможности</a>
+      <a href="#install">Установка</a>
+      <a href="#friends">Друзья</a>
+      <a href="#faq">Вопросы</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <img class="big" src="assets/icon.png" alt="Значок Beluvu Launcher">
+    <h1>Лаунчер Minecraft<br>с друзьями и сборками</h1>
+    <p class="lead">Установка любых версий игры, моды и сборки из Modrinth, скины, общий чат и личные сообщения. Бесплатно.</p>
+    <div class="cta">
+      <a class="btn" id="dl-setup" href="https://github.com/beluvu/BelLauncher_dev/releases/latest">Скачать для Windows</a>
+      <a class="btn ghost" id="dl-all" href="https://github.com/beluvu/BelLauncher_dev/releases">Все версии</a>
+    </div>
+    <p class="meta" id="ver">Windows 10 и 11, 64-бит · установщик весом около 180 МБ</p>
+  </div>
+</main>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Что внутри</h2>
+    <p class="sub">Всё, что нужно для игры, без лишних окон.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">1</div><h3>Любые версии</h3><p>Vanilla, Fabric, Quilt, Forge и NeoForge. Переключение между версиями в один клик.</p></div>
+      <div class="card"><div class="ico">2</div><h3>Моды и шейдеры</h3><p>Поиск и установка модов, ресурспаков и шейдеров из Modrinth прямо в лаунчере.</p></div>
+      <div class="card"><div class="ico">3</div><h3>Сборки и установки</h3><p>Модпаки из Modrinth ставятся и обновляются. Свои сборки можно копировать, менять и держать отдельно.</p></div>
+      <div class="card"><div class="ico">4</div><h3>Скины</h3><p>Встроенные скины, свои PNG или скин по нику. Предпросмотр можно крутить мышью.</p></div>
+      <div class="card"><div class="ico">5</div><h3>Java сама</h3><p>Если на компьютере нет нужной Java, лаунчер скачает её из Adoptium.</p></div>
+      <div class="card"><div class="ico">6</div><h3>Кристаллики и промокоды</h3><p>Внутренняя валюта, кейсы и промокоды. Промокод на кристаллики, мод или сборку активируется в один шаг.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Установка</h2>
+    <p class="sub">Занимает пару минут.</p>
+    <div class="steps">
+      <div class="step"><h3>Скачай установщик</h3><p>Кнопка «Скачать для Windows» выше берёт последний релиз с GitHub.</p></div>
+      <div class="step"><h3>Запусти и установи</h3><p>Установка идёт в свою папку и не требует прав администратора. В установщике можно выбрать русский или английский язык.</p></div>
+      <div class="step"><h3>Играй</h3><p>Ярлык появится на рабочем столе. Выбери версию игры на вкладке «Версия игры» и запусти её из лаунчера.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="friends">
+  <div class="wrap">
+    <h2>Друзья и общение</h2>
+    <p class="sub">Аккаунт не нужен, достаточно придумать ник. Всё остальное в лаунчере работает и без него.</p>
+    <div class="split">
+      <div class="card">
+        <ul class="check">
+          <li>Ник от 3 до 16 символов: латиница, цифры и «_»</li>
+          <li>Общий чат и личные сообщения до 300 символов</li>
+          <li>Профиль с описанием, аватаркой и показом предметов</li>
+          <li>Новости, которые публикует администрация</li>
+        </ul>
+      </div>
+      <div class="card">
+        <ul class="check">
+          <li>Вход на другом компьютере по нику и паролю</li>
+          <li>Пароль можно задать в разделе «Друзья»</li>
+          <li>Если пароль забыт, его сбрасывает администрация</li>
+          <li>Кошелёк и ник остаются теми же на всех ПК</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Вопросы</h2>
+    <p class="sub">Самое частое.</p>
+    <details>
+      <summary>Лаунчер бесплатный?</summary>
+      <p>Да. Установка, игра, моды и сборки не стоят денег. Кристаллики и кейсы — внутренняя валюта лаунчера, их можно получить в игре и по промокодам.</p>
+    </details>
+    <details>
+      <summary>Нужна ли отдельно установленная Java?</summary>
+      <p>Нет. Если подходящей Java нет, лаунчер скачает её сам.</p>
+    </details>
+    <details>
+      <summary>Windows пишет про неизвестного издателя. Это безопасно?</summary>
+      <p>Установщик не подписан цифровым сертификатом, поэтому SmartScreen может предупреждать. Нажми «Подробнее» и «Выполнить в любом случае». Сборка идёт автоматически на GitHub, ссылка на релиз со всеми файлами есть на этой странице.</p>
+    </details>
+    <details>
+      <summary>Где лежат мои данные?</summary>
+      <p>Настройки и логи — в папке <code>%APPDATA%\BeluvuLauncher</code>. Установки и сборки лежат в папке игры, её можно открыть из настроек.</p>
+    </details>
+    <details>
+      <summary>Как удалить лаунчер?</summary>
+      <p>В «Параметрах» Windows: «Приложения», затем Beluvu Launcher. Там же есть кнопка удаления в настройках лаунчера. Папка данных при этом остаётся, её можно удалить отдельно.</p>
+    </details>
+    <details>
+      <summary>Как получить обновление?</summary>
+      <p>Лаунчер сам проверяет версию при запуске. Если есть новее, внизу бокового меню появится кнопка «Обновить». Ставить новый установщик вручную не нужно.</p>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© Beluvu. Beluvu Launcher не связан с Mojang и Microsoft. Minecraft является торговой маркой Mojang Studios.</span>
+    <span><a href="https://github.com/beluvu/BelLauncher_dev/releases">Релизы на GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var REPO = 'beluvu/BelLauncher_dev';
+  var setup = document.getElementById('dl-setup');
+  var meta = document.getElementById('ver');
+  // ссылки ведут на последний релиз; если API доступен, сразу на сам установщик
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel || !rel.assets) return;
+      var a = rel.assets.find(function (x) { return /Setup\.exe$/i.test(x.name); });
+      if (a) {
+        setup.href = a.browser_download_url;
+        setup.textContent = 'Скачать ' + (rel.tag_name || '') + ' для Windows';
+        var mb = Math.round(a.size / 1048576);
+        meta.textContent = 'Windows 10 и 11, 64-бит · установщик ' + mb + ' МБ · версия ' + (rel.tag_name || '');
+      }
+    })
+    .catch(function () { /* без сети остаются ссылки на страницу релизов */ });
+})();
+</script>
+</body>
+</html>
