@@ -24,7 +24,7 @@
 
 ## Обновления лаунчера
 
-- Версия в `beluvu/config.py` (`APP_VERSION`). Релизы собирает workflow `.github/workflows/release.yml` (вкладка Actions, «Run workflow» с тегом, например `v1.2.0`). Он публикует на GitHub `BeluvuLauncherSetup.exe` (установщик) и `BeluvuLauncher.zip` (архив для обновлений).
+- Версия в `beluvu/config.py` (`APP_VERSION`). Релизы собирает workflow `.github/workflows/release.yml` (вкладка Actions, «Run workflow» с тегом, например `v1.2.1`). Он публикует на GitHub `BeluvuLauncherSetup.exe` (установщик) и `BeluvuLauncher.zip` (архив для обновлений).
 - В админке во вкладке «Релизы» указывается ссылка на `BeluvuLauncher.zip`, его SHA-256 и размер (их выводит workflow в описании релиза).
 - Лаунчер проверяет версию при запуске. Если есть новее, внизу бокового меню появляется кнопка «Обновить».
 - Архив скачивается, проверяется размер и SHA-256. Потом он распаковывается рядом с папкой лаунчера, и батник подменяет всю папку (`%APPDATA%\BeluvuLauncher\update`). Файлы деинсталлятора сохраняются. Если что-то срывается, старая папка возвращается на место.
