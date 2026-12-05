@@ -38,8 +38,8 @@ const TITLES = Object.fromEntries(VIEWS.map(([k, t]) => [k, t]));
 const S = {
   st: null, info: null, installs: [], running: false, status: null, view: 'home', headUrl: null,
   vers: { list: null, loading: false, q: '', error: null, latest: null },
-  pack: { tab: 'find', q: '', source: 'modrinth', onlyMc: false, items: [], loading: false, error: null, busy: {}, seq: 0, mine: null, confirm: null },
-  mods: { q: '', source: 'modrinth', items: [], loading: false, error: null, busy: null, seq: 0, installed: [], installedLoading: false, filter: '', confirm: null },
+  pack: { tab: 'find', q: '', source: 'modrinth', onlyMc: false, items: [], loading: false, error: null, busy: {}, seq: 0, mine: null, confirm: null, page: 1, pages: 1, total: 0 },
+  mods: { q: '', source: 'modrinth', items: [], loading: false, error: null, busy: null, seq: 0, installed: [], installedLoading: false, filter: '', confirm: null, page: 1, pages: 1, total: 0 },
   skins: { previews: {}, busy: false },
   busyPlay: false, pal: null, coins: null, crys: { tab: 'shop', spinning: false, timer: null },
 };
@@ -307,7 +307,7 @@ function packResults() {
         ${b ? `<span class="muted" style="font-size:12px">${esc(b.text || tr('app_installing'))}</span><div class="bar"><i style="width:${Math.round((b.pct || 0) * 100)}%"></i></div>`
           : `<button class="btn small primary" data-act="packinstall" data-idx="${esc(x.slug)}" ${installed ? 'disabled' : ''}>${installed ? tr('pk_installed') : tr('app_install')}</button>`}
       </div></div>`;
-  }).join('');
+  }).join('') + pagerHtml('packs', p.page, p.pages);
 }
 function packMine() {
   const packs = S.installs.filter((i) => i.kind === 'pack');
@@ -327,15 +327,15 @@ function packMine() {
       </div></div>${busy ? `<div class="muted" style="font-size:12px;margin:-4px 0 8px 12px">${esc(busy.text)}</div>` : ''}`;
   }).join('');
 }
-async function searchPacks() {
+async function searchPacks(page = 1) {
   const p = S.pack; const seq = ++p.seq;
   p.loading = true; p.error = null; p.items = [];
   if (p.tab === 'find') { const el = $('#presults'); if (el) el.innerHTML = packResults(); }
-  const r = await safe(api.modrinth.search({ kind: 'modpack', query: p.q, source: p.source }));
+  const r = await safe(api.modrinth.search({ kind: 'modpack', query: p.q, source: p.source, page }));
   if (seq !== p.seq) return;
   p.loading = false;
-  if (Array.isArray(r)) p.items = r;
-  else p.error = tr('net_catalog_modrinth');
+  if (r && Array.isArray(r.items)) { p.items = r.items; p.page = r.page; p.pages = r.pages; p.total = r.total; }
+  else { p.items = []; p.page = 1; p.pages = 1; p.total = 0; p.error = tr('net_catalog_modrinth'); }
   const el = $('#presults'); if (el) el.innerHTML = packResults();
 }
 async function loadMinePacks() { await reloadInstalls(); const el = $('#pmine'); if (el) el.innerHTML = packMine(); }
@@ -400,7 +400,7 @@ function resultRows() {
         <div class="d">${esc(x.description || '')}</div>
         <div class="m"><span class="tag">${tr('app_downloads', fmtNum(x.downloads))}</span>${x.mc ? `<span class="tag">${esc(x.mc)}</span>` : ''}</div></div>
       <div class="a"><button class="btn small ${done ? '' : 'primary'}" data-act="minstall" data-id="${esc(x.id)}" ${done || busy ? 'disabled' : ''}>${done ? tr('mod_installed') : busy ? tr('app_installing') : tr('app_install')}</button></div></div>`;
-  }).join('');
+  }).join('') + pagerHtml('mods', m.page, m.pages);
 }
 async function loadInstalled() {
   const m = S.mods; m.installedLoading = true;
@@ -419,13 +419,28 @@ async function loadInstalled() {
   const hd = $('#instHead'); if (hd) hd.textContent = `${{ mod: tr('nav_mods'), resourcepack: tr('nav_resourcepacks'), shader: tr('nav_shaders') }[S.mods.kind]} · ${tr('mod_installed_word')}: ${list.length}`;
   const rs = $('#results'); if (rs) rs.innerHTML = resultRows();
 }
-async function searchMods() {
+// Номера страниц: первые две, текущая с соседями и последняя; между ними многоточие. Стрелки — к соседям.
+function pagerHtml(scope, cur, total) {
+  cur = Number(cur) || 1; total = Number(total) || 0;
+  if (!(total > 1)) return '';
+  const nums = [...new Set([1, 2, cur - 1, cur, cur + 1, total])].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  let html = ''; let prev = 0;
+  for (const n of nums) {
+    if (prev && n - prev > 1) html += '<span class="pg-gap">…</span>';
+    html += `<button class="pg${n === cur ? ' on' : ''}" data-scope="${scope}" data-pg="${n}">${n}</button>`;
+    prev = n;
+  }
+  const nav = (n, label, glyph) => `<button class="pg nav" data-scope="${scope}" data-pg="${n}" title="${label}" aria-label="${label}">${glyph}</button>`;
+  return `<nav class="pager">${cur > 1 ? nav(cur - 1, tr('pg_prev'), '‹') : ''}${html}${cur < total ? nav(cur + 1, tr('pg_next'), '›') : ''}</nav>`;
+}
+async function searchMods(page = 1) {
   const m = S.mods; const seq = ++m.seq;
   m.loading = true; m.error = null;
-  const r = await safe(api.modrinth.search({ kind: S.mods.kind, query: m.q, source: m.source }));
+  const r = await safe(api.modrinth.search({ kind: S.mods.kind, query: m.q, source: m.source, page }));
   if (seq !== m.seq) return;
   m.loading = false;
-  if (Array.isArray(r)) m.items = r; else { m.items = []; m.error = tr('net_catalog'); }
+  if (r && Array.isArray(r.items)) { m.items = r.items; m.page = r.page; m.pages = r.pages; m.total = r.total; }
+  else { m.items = []; m.page = 1; m.pages = 1; m.total = 0; m.error = tr('net_catalog'); }
   const rs = $('#results'); if (rs) rs.innerHTML = resultRows();
 }
 
@@ -1068,6 +1083,13 @@ document.addEventListener('click', async (e) => {
     const r = await safe(api.state.set({ version: pv.dataset.pickver, selectedModpack: null }));
     if (r && r.error) return toast(r.error, true);
     S.st = r; await reloadInstalls(); await loadHead(); shell(); go('versions'); toast(tr('ver_selected', pv.dataset.pickver)); return;
+  }
+  const pgBtn = t.closest('[data-pg]');
+  if (pgBtn) {
+    const n = Number(pgBtn.dataset.pg) || 1;
+    if (pgBtn.dataset.scope === 'packs') searchPacks(n); else searchMods(n);
+    const c = content(); if (c) c.scrollTop = 0;   // к началу списка, как на новой странице
+    return;
   }
   const pt = t.closest('[data-ptab]');
   if (pt) { S.pack.tab = pt.dataset.ptab; renderPacks(); if (S.pack.tab === 'find') searchPacks(); else loadMinePacks(); setNav(); return; }

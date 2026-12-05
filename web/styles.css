@@ -545,3 +545,11 @@ h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: .1px; }
 /* логи */
 .logs-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 16px 10px; }
 .logbox { display: block; width: calc(100% - 32px); margin: 0 16px 16px; height: 340px; box-sizing: border-box; resize: vertical; white-space: pre; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; background: var(--surface); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
+
+/* пагинация результатов поиска */
+.pager { display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 14px 4px 6px; flex-wrap: wrap; }
+.pg { min-width: 34px; height: 34px; padding: 0 9px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: inherit; font-weight: 600; cursor: pointer; opacity: .75; }
+.pg:hover { opacity: 1; background: rgba(127, 127, 127, .12); }
+.pg.on { opacity: 1; color: var(--ok); background: rgba(18, 132, 90, .22); border-color: rgba(18, 132, 90, .35); }
+.pg.nav { font-size: 18px; line-height: 1; }
+.pg-gap { opacity: .6; padding: 0 4px; letter-spacing: 2px; }

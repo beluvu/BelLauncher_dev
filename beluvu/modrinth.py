@@ -38,30 +38,59 @@ def _enc(s):
     return urllib.parse.quote(str(s), safe='')
 
 
-def search(kind, query='', mc=None, loader=None, offset=0):
-    _check_kind(kind)
-    if kind == 'mod' and loader == 'vanilla':
-        return []
+PAGE_SIZE = 20
+
+
+def _fetch_hits(kind, query, mc, loader, offset):
+    """Один запрос к Modrinth. Возвращает ответ целиком (hits и total_hits)."""
     facets = [[f'project_type:{KINDS[kind]["type"]}']]
     if mc:
         facets.append([f'versions:{mc}'])
     if kind in ('mod', 'modpack') and loader and loader != 'vanilla':
         facets.append([f'categories:{loader}'])
     q = urllib.parse.urlencode({
-        'query': query or '', 'facets': json.dumps(facets), 'limit': '20',
+        'query': query or '', 'facets': json.dumps(facets), 'limit': str(PAGE_SIZE),
         'offset': str(offset), 'index': 'relevance' if query else 'downloads'})
-    r = fetch_json(f'{API}/search?{q}')
-    out = []
-    for h in r.get('hits', []):
-        vs = h.get('versions') or []
-        out.append({
-            'id': h.get('project_id'), 'slug': h.get('slug'), 'title': h.get('title'),
-            'description': h.get('description'), 'icon': h.get('icon_url') or None,
-            'downloads': h.get('downloads'), 'author': h.get('author'),
-            'mc': vs[-1] if vs else None,
-            'loaders': [c for c in (h.get('categories') or []) if c in LOADERS],
-        })
-    return out
+    return fetch_json(f'{API}/search?{q}')
+
+
+def _hit(h):
+    vs = h.get('versions') or []
+    return {
+        'id': h.get('project_id'), 'slug': h.get('slug'), 'title': h.get('title'),
+        'description': h.get('description'), 'icon': h.get('icon_url') or None,
+        'downloads': h.get('downloads'), 'author': h.get('author'),
+        'mc': vs[-1] if vs else None,
+        'loaders': [c for c in (h.get('categories') or []) if c in LOADERS],
+    }
+
+
+def search(kind, query='', mc=None, loader=None, offset=0):
+    _check_kind(kind)
+    if kind == 'mod' and loader == 'vanilla':
+        return []
+    return [_hit(h) for h in _fetch_hits(kind, query, mc, loader, offset).get('hits', [])]
+
+
+def search_page(kind, query='', mc=None, loader=None, page=1):
+    """Одна страница результатов с номерами: items, total (всего найдено), page и pages.
+    Номер страницы ограничивается снизу единицей и сверху последней страницей."""
+    _check_kind(kind)
+    empty = {'items': [], 'total': 0, 'page': 1, 'pages': 1, 'perPage': PAGE_SIZE}
+    if kind == 'mod' and loader == 'vanilla':
+        return empty
+    try:
+        page = max(1, int(page or 1))
+    except (TypeError, ValueError):
+        page = 1
+    r = _fetch_hits(kind, query, mc, loader, (page - 1) * PAGE_SIZE)
+    total = max(0, int(r.get('total_hits') or 0))
+    pages = max(1, -(-total // PAGE_SIZE))          # округление вверх
+    if page > pages:                                # страница за концом: показываем последнюю
+        page = pages
+        r = _fetch_hits(kind, query, mc, loader, (page - 1) * PAGE_SIZE)
+    return {'items': [_hit(h) for h in r.get('hits', [])], 'total': total,
+            'page': page, 'pages': pages, 'perPage': PAGE_SIZE}
 
 
 def _pick_version(pid, kind, mc, loader):

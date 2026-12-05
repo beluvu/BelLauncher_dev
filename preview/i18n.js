@@ -2202,6 +2202,17 @@ const I18N = {
 // текущий язык: сохраняется в браузерном хранилище лаунчера; без хранилища — русский
 let LANG = 'ru';
 try { const v = localStorage.getItem('beluvu-lang'); if (I18N[v]) LANG = v; } catch (e) { /* без хранилища — русский */ }
+// Пагинация результатов поиска (моды и модпаки)
+(() => {
+  const PG = {
+    ru: { pg_prev: 'Предыдущая страница', pg_next: 'Следующая страница' },
+    en: { pg_prev: 'Previous page', pg_next: 'Next page' },
+    uk: { pg_prev: 'Попередня сторінка', pg_next: 'Наступна сторінка' },
+    be: { pg_prev: 'Папярэдняя старонка', pg_next: 'Наступная старонка' },
+    zh: { pg_prev: '上一页', pg_next: '下一页' },
+  };
+  for (const lang of Object.keys(PG)) if (I18N[lang]) Object.assign(I18N[lang], PG[lang]);
+})();
 function tr(key, ...args) {
   const s = (I18N[LANG] && I18N[LANG][key]) || I18N.ru[key] || key;
   return s.replace(/\{(\d+)\}/g, (_, i) => args[i] ?? '');

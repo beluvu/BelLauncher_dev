@@ -100,8 +100,8 @@ class Api:
     def modrinth_search(self, a):
         a = a or {}
         s = settings.get()
-        return modrinth.search(kind=a.get('kind'), query=str(a.get('query') or '')[:100],
-                               mc=s.get('version'), loader=s.get('loader'))
+        return modrinth.search_page(kind=a.get('kind'), query=str(a.get('query') or '')[:100],
+                                    mc=s.get('version'), loader=s.get('loader'), page=a.get('page') or 1)
 
     def modrinth_install(self, a):
         a = a or {}
