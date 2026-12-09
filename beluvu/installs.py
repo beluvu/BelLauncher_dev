@@ -4,7 +4,7 @@ import re
 
 from . import custom_installs, instance, modrinth, paths, settings
 
-LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt')
+LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt', 'magma')
 
 
 def _mod_count(d):

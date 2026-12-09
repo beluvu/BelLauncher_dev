@@ -17,6 +17,11 @@ KINDS = {
     'modpack': {'type': 'modpack', 'dir': 'modpacks'},
 }
 LOADERS = ['fabric', 'forge', 'neoforge', 'quilt']
+
+
+def _mod_loader(loader):
+    """Magma Core читает моды Fabric: для поиска и установки используем категорию fabric."""
+    return 'fabric' if loader == 'magma' else loader
 PACK_HOSTS = re.compile(r'(^|\.)(modrinth\.com|github\.com|githubusercontent\.com|gitlab\.com)$')
 
 
@@ -42,6 +47,7 @@ PAGE_SIZE = 20
 
 
 def _fetch_hits(kind, query, mc, loader, offset):
+    loader = _mod_loader(loader)
     """Один запрос к Modrinth. Возвращает ответ целиком (hits и total_hits)."""
     facets = [[f'project_type:{KINDS[kind]["type"]}']]
     if mc:
@@ -94,6 +100,7 @@ def search_page(kind, query='', mc=None, loader=None, page=1):
 
 
 def _pick_version(pid, kind, mc, loader):
+    loader = _mod_loader(loader)
     q = {'game_versions': json.dumps([mc])}
     if kind == 'mod':
         q['loaders'] = json.dumps([loader])

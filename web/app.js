@@ -2,8 +2,8 @@
 const api = window.beluvu;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LOADER = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
-const LOADERS = ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'];
+const LOADER = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge', magma: 'Magma Core' };
+const LOADERS = ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge', 'magma'];
 const MODRINTH = 'assets/modrinth.png';
 const LOGO = 'assets/logo.png';
 const fmtNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0));

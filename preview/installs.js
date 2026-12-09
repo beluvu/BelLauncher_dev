@@ -1,6 +1,6 @@
 /* Установки: новая установка, меню карточки (редактировать, дублировать, открыть папку, удалить),
    окно редактирования. Подключается после app.js; вызывается из его обработчика кликов. */
-const NI_LOADERS = [['vanilla', 'Vanilla'], ['fabric', 'Fabric'], ['forge', 'Forge'], ['neoforge', 'Neoforge']];
+const NI_LOADERS = [['vanilla', 'Vanilla'], ['fabric', 'Fabric'], ['forge', 'Forge'], ['neoforge', 'Neoforge'], ['magma', 'Magma Core']];
 const NI_RAM = [1, 2, 3, 4, 6, 8, 12, 16];
 const NI = () => (S.newInst = S.newInst || { tab: 'own', name: '', ver: null, snap: false, loader: 'vanilla', folder: 'shared', error: '' });
 const INST = () => (S.instUi = S.instUi || { menu: null, confirm: null, edit: null, editErr: '' });
