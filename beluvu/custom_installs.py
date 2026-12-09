@@ -12,7 +12,7 @@ import uuid
 
 from . import paths
 
-LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt')
+LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt', 'magma')
 FOLDERS = ('isolated', 'shared')
 SUBDIRS = ('mods', 'resourcepacks', 'shaderpacks', 'saves', 'config')
 _lock = threading.Lock()

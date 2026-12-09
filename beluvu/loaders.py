@@ -75,6 +75,56 @@ def ensure_quilt(mc):
         raise
 
 
+# ---------- Magma Core (форк Fabric Loader) ----------
+
+MAGMA_VERSION = '0.20.1'
+MAGMA_TAG = 'v0.20.1-magma.1'
+MAGMA_REPO = 'https://github.com/beluvu/Magma-Core-By-Beluvu-Fabric-Loader-Fork-/releases/download/' + MAGMA_TAG
+# Поддерживаемые версии Minecraft: файл релиза, sha1 и размер (SHA-256 сверен с SHA256SUMS.txt релиза).
+MAGMA_SUPPORTED = {
+    '1.20.2': {'file': 'magma-core-0.20.1-fat.jar',
+               'sha1': 'c5d483a87f5629944a9ff751e1f1026b82086ed4', 'size': 2771897},
+}
+
+
+def ensure_magma(mc):
+    spec = MAGMA_SUPPORTED.get(mc)
+    if not spec:
+        raise RuntimeError('Magma Core пока поддерживает только: ' + ', '.join(MAGMA_SUPPORTED))
+    vid = f'magma-loader-{MAGMA_VERSION}-{mc}'
+    try:
+        # Профиль Fabric для этой версии даёт intermediary (маппинги игры). Сам загрузчик Fabric заменяем на Magma.
+        loaders = fetch_json(f'{FABRIC_META}/{urllib.parse.quote(mc)}')
+        if not isinstance(loaders, list) or not loaders:
+            raise RuntimeError('Fabric не поддерживает ' + mc + ', а Magma Core основан на нём')
+        lv = _pick_stable(loaders)['loader']['version']
+        fab = fetch_json(f'{FABRIC_META}/{urllib.parse.quote(mc)}/{urllib.parse.quote(lv)}/profile/json')
+        intermediary = [lib for lib in fab.get('libraries') or [] if str(lib.get('name', '')).startswith('net.fabricmc:intermediary:')]
+        if not intermediary:
+            raise RuntimeError('В профиле Fabric нет intermediary для ' + mc)
+        magma_lib = {
+            'name': f'io.github.magma:magma-core:{MAGMA_VERSION}',
+            'downloads': {'artifact': {
+                'path': f'io/github/magma/magma-core/{MAGMA_VERSION}/magma-core-{MAGMA_VERSION}.jar',
+                'url': f"{MAGMA_REPO}/{spec['file']}", 'sha1': spec['sha1'], 'size': spec['size']}},
+        }
+        prof = {
+            'id': vid,
+            'inheritsFrom': mc,
+            'type': fab.get('type', 'release'),
+            'mainClass': fab.get('mainClass') or 'net.fabricmc.loader.impl.launch.knot.KnotClient',
+            'libraries': [magma_lib] + intermediary,
+        }
+        if fab.get('arguments'):
+            prof['arguments'] = fab['arguments']
+        return _write_profile(prof)
+    except Exception:
+        old = _old_local('magma-loader-', mc)   # без интернета — уже установленный профиль
+        if old:
+            return old
+        raise
+
+
 # ---------- Forge / NeoForge ----------
 
 def forge_version(mc, wanted=None):
@@ -182,6 +232,8 @@ def ensure(loader, mc, o=None):
         return ensure_fabric(mc)
     if loader == 'quilt':
         return ensure_quilt(mc)
+    if loader == 'magma':
+        return ensure_magma(mc)
     if loader == 'forge':
         return ensure_forge(mc, o)
     if loader == 'neoforge':

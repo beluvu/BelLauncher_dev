@@ -8,7 +8,7 @@ from . import paths
 from .util import write_json
 
 NICK = re.compile(r'^[A-Za-z0-9_]{3,16}$')   # 16 — жёсткий предел Minecraft
-LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt']
+LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt', 'magma']
 SKIN_TYPES = ['steve', 'alex', 'custom']
 THEMES = ['light', 'dark']
 _lock = threading.RLock()
