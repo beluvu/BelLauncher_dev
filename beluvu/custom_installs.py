@@ -10,9 +10,9 @@ import shutil
 import threading
 import uuid
 
-from . import paths
+from . import magma, paths
 
-LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt')
+LOADERS = ('vanilla', 'fabric', 'magma', 'forge', 'neoforge', 'quilt')
 FOLDERS = ('isolated', 'shared')
 SUBDIRS = ('mods', 'resourcepacks', 'shaderpacks', 'saves', 'config')
 _lock = threading.Lock()
@@ -75,6 +75,8 @@ def _check(version, loader, name=None):
         raise ValueError('Выбери версию Minecraft')
     if loader not in LOADERS:
         raise ValueError('Этот загрузчик пока не поддерживается')
+    if loader == 'magma':
+        magma.check(version)
     if name is not None:
         if not isinstance(name, str) or not name.strip():
             raise ValueError('Введи название установки')
@@ -143,19 +145,25 @@ def duplicate(item_id):
     src = get(item_id)
     if src is None:
         raise ValueError('Установка не найдена')
-    rec = create(src['name'] + ' (копия)', src['version'], src['loader'], 'isolated')
-    rec.update({'ramGb': src.get('ramGb'), 'jvmArgs': src.get('jvmArgs', ''), 'javaPath': src.get('javaPath', '')})
-    with _lock:
-        items = _load()
-        for i in items:
-            if i['id'] == rec['id']:
-                i.update({k: rec[k] for k in ('ramGb', 'jvmArgs', 'javaPath')})
-        _save(items)
-    # копируем моды и настройки; сохранения тоже, поэтому копия может быть большой
-    for sub in ('mods', 'config', 'resourcepacks', 'shaderpacks'):
-        s_dir = os.path.join(dir_of(src), sub)
-        if os.path.isdir(s_dir):
-            shutil.copytree(s_dir, os.path.join(dir_of(rec), sub), dirs_exist_ok=True)
+    # Публикуем копию только после успешной записи всех файлов. Миры остаются у оригинала.
+    suffix = ' (копия)'
+    rec = {**src, 'id': uuid.uuid4().hex[:10], 'folder': 'isolated',
+           'name': src['name'][:40 - len(suffix)].rstrip() + suffix}
+    original, target = dir_of(src), dir_of(rec)
+    try:
+        for sub in ('mods', 'mods-disabled', 'config', 'resourcepacks', 'shaderpacks'):
+            folder = os.path.join(original, sub)
+            if os.path.isdir(folder):
+                shutil.copytree(folder, os.path.join(target, sub), dirs_exist_ok=True)
+        for name in ('beluvu-installed.json', 'options.txt'):
+            file = os.path.join(original, name)
+            if os.path.isfile(file):
+                shutil.copy2(file, target)
+        with _lock:
+            _save([*_load(), rec])
+    except OSError:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
     return rec
 
 

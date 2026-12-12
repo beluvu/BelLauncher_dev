@@ -2,7 +2,7 @@
 import json
 import os
 
-from . import paths
+from . import magma, paths
 from .util import fetch_json, read_json
 
 MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
@@ -33,8 +33,8 @@ def list_versions():
     m = _manifest()
     return {
         'latest': (m.get('latest') or {}).get('release'),
-        'versions': [{'id': v['id'], 'type': v['type'], 'releaseTime': v.get('releaseTime')}
-                     for v in m.get('versions', []) if v.get('type') == 'release'],
+        'versions': [{'id': v['id'], 'type': v['type'], 'magmaJava': (magma.MATRIX.get(v['id']) or {}).get('java'), 'releaseTime': v.get('releaseTime')}
+                     for v in m.get('versions', []) if v.get('type') in ('release', 'snapshot')],
     }
 
 

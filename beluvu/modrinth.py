@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import tempfile
+import threading
 import time
 import urllib.parse
 import zipfile
@@ -43,6 +45,8 @@ PAGE_SIZE = 20
 
 def _fetch_hits(kind, query, mc, loader, offset):
     """Один запрос к Modrinth. Возвращает ответ целиком (hits и total_hits)."""
+    if loader == 'magma':
+        loader = 'fabric'
     facets = [[f'project_type:{KINDS[kind]["type"]}']]
     if mc:
         facets.append([f'versions:{mc}'])
@@ -96,7 +100,7 @@ def search_page(kind, query='', mc=None, loader=None, page=1):
 def _pick_version(pid, kind, mc, loader):
     q = {'game_versions': json.dumps([mc])}
     if kind == 'mod':
-        q['loaders'] = json.dumps([loader])
+        q['loaders'] = json.dumps(['fabric' if loader == 'magma' else loader])
     lst = fetch_json(f'{API}/project/{_enc(pid)}/version?{urllib.parse.urlencode(q)}')
     if not isinstance(lst, list) or not lst:
         return None
@@ -269,9 +273,48 @@ def read_pack_meta(inst):
 
 
 def _inside(base, rel):
-    full = os.path.abspath(os.path.join(base, rel))
-    b = os.path.abspath(base)
-    return full if full == b or full.startswith(b + os.sep) else None
+    # Проверяем также существующие ссылки и переходы по каталогам Windows.
+    parts = rel.replace('\\', '/').split('/')
+    if any(part in ('', '.', '..') or ':' in part or part.endswith((' ', '.')) for part in parts):
+        return None
+    full = os.path.join(base, *parts)
+    if os.path.normcase(os.path.realpath(full)) != os.path.normcase(os.path.join(os.path.realpath(base), *parts)):
+        return None
+    return full
+
+
+def _apply_pack(inst, stage, obsolete):
+    """Файлы заменяем лишь после полной загрузки. До конца операции держим оригиналы."""
+    incoming = {os.path.relpath(os.path.join(root, f), stage)
+                for root, _, names in os.walk(stage) for f in names}
+    files = {os.path.normpath(rel) for rel in obsolete if _inside(inst, rel)} | incoming
+    backup = tempfile.mkdtemp(prefix='.previous-', dir=os.path.dirname(inst))
+    originals, written = [], []
+    try:
+        for rel in sorted(files, key=lambda name: name == 'pack.json'):
+            dest = _inside(inst, rel)
+            if not dest:
+                raise ValueError('Недопустимый путь в сборке: ' + rel)
+            if rel.split(os.sep)[0].lower() == 'saves' and os.path.exists(dest):
+                continue
+            if os.path.isfile(dest):
+                old = os.path.join(backup, rel)
+                os.makedirs(os.path.dirname(old), exist_ok=True)
+                os.replace(dest, old)
+                originals.append((old, dest))
+            if rel in incoming:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                os.replace(os.path.join(stage, rel), dest)
+                written.append(dest)
+    except Exception:
+        # Если сама отмена невозможна (например, файл заблокирован), оставляем резерв на диске.
+        for dest in reversed(written):
+            os.remove(dest)
+        for old, dest in reversed(originals):
+            os.replace(old, dest)
+        rm_rf(backup)
+        raise
+    rm_rf(backup)
 
 
 def _lookup_projects(hashes):
@@ -293,6 +336,13 @@ def _lookup_projects(hashes):
     return out
 
 
+def pack_versions(pid):
+    versions = fetch_json(f'{API}/project/{_enc(pid)}/version')
+    return [{'id': v['id'], 'name': v.get('version_number') or v.get('name') or v['id'],
+             'mc': v.get('game_versions') or [], 'loaders': v.get('loaders') or [],
+             'type': v.get('version_type')} for v in versions if v.get('id') and v.get('files')]
+
+
 def _pick_pack_version(pid, version_id):
     lst = fetch_json(f'{API}/project/{_enc(pid)}/version')
     if not isinstance(lst, list) or not lst:
@@ -301,11 +351,21 @@ def _pick_pack_version(pid, version_id):
         v = next((x for x in lst if x.get('id') == version_id), None)
         if v:
             return v
+        raise ValueError('Выбранная версия сборки больше недоступна')
     return next((v for v in lst if v.get('version_type') == 'release'), lst[0])
+
+
+_pack_lock = threading.Lock()
 
 
 def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=None):
     """Ставит или обновляет модпак. Старые файлы прошлой версии удаляются; сохранения и свои моды остаются."""
+    os.makedirs(inst, exist_ok=True)
+    with _pack_lock, tempfile.TemporaryDirectory(dir=os.path.dirname(inst), prefix='.pack-') as stage:
+        return _prepare_pack(pid, slug, title, icon, inst, stage, on_progress, version_id)
+
+
+def _prepare_pack(pid, slug, title, icon, inst, stage, on_progress, version_id):
     def say(text, pct=None):
         if on_progress:
             on_progress(text, pct)
@@ -318,9 +378,8 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
         raise ValueError('Нет файла модпака')
     _check_url(file['url'])
 
-    os.makedirs(inst, exist_ok=True)
     prev = read_pack_meta(inst)
-    pack_path = os.path.join(inst, 'pack.mrpack')
+    pack_path = os.path.join(stage, 'pack.mrpack')
     say('Скачиваю сборку…', 0)
     download(file['url'], pack_path, sha512=(file.get('hashes') or {}).get('sha512'),
              on_progress=lambda g, t: say('Скачиваю сборку…', g / t if t else None))
@@ -333,12 +392,7 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
         if not deps.get('minecraft'):
             raise ValueError('В сборке не указана версия Minecraft')
 
-        if prev and isinstance(prev.get('files'), list):
-            for rel in prev['files']:
-                f = _inside(inst, rel)
-                if f:
-                    rm_rf(f)
-        rm_rf(os.path.join(inst, 'mods-disabled'))
+        obsolete = list((prev or {}).get('files') or [])
 
         for name in zf.namelist():
             if name.endswith('/'):
@@ -346,7 +400,7 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
             m = re.match(r'^(?:client-)?overrides/(.+)$', name)
             if not m:
                 continue
-            dest = _inside(inst, m.group(1))
+            dest = _inside(stage, m.group(1))
             if not dest:
                 continue
             os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -359,7 +413,7 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
     done = [0]
 
     def one(f):
-        dest = _inside(inst, f['path'])
+        dest = _inside(stage, f['path'])
         if not dest:
             raise ValueError('Сборка содержит файл с небезопасным путём: ' + f['path'])
         urls = []
@@ -397,17 +451,25 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
     mod_files = [f for f in files if re.match(r'^mods/[^/]+\.jar$', f['path'], re.I)]
     found = _lookup_projects([(f.get('hashes') or {}).get('sha1') for f in mod_files if (f.get('hashes') or {}).get('sha1')])
     rec = _load_rec(inst)
-    for k in [k for k, p in rec['projects'].items() if p.get('fromPack')]:
-        del rec['projects'][k]
+    disabled = set()
+    for k, project in list(rec['projects'].items()):
+        if project.get('fromPack'):
+            if project.get('enabled') is False:
+                disabled.add(k)
+                obsolete.append('mods-disabled/' + os.path.basename(project['file']))
+            del rec['projects'][k]
     for f in mod_files:
         fname = os.path.basename(f['path'])
         hit = found.get((f.get('hashes') or {}).get('sha1'))
         pid2 = hit['id'] if hit else 'file:' + fname
+        if pid2 in disabled:
+            os.makedirs(os.path.join(stage, 'mods-disabled'), exist_ok=True)
+            os.replace(os.path.join(stage, f['path']), os.path.join(stage, 'mods-disabled', fname))
         rec['projects'][pid2] = {'kind': 'mod', 'file': fname, 'versionId': hit['versionId'] if hit else None,
                                  'slug': hit['slug'] if hit else None,
                                  'title': hit['title'] if hit else re.sub(r'\.jar$', '', fname, flags=re.I),
-                                 'icon': hit['icon'] if hit else None, 'enabled': True, 'fromPack': True}
-    write_json(_rec_file(inst), rec)
+                                 'icon': hit['icon'] if hit else None, 'enabled': pid2 not in disabled, 'fromPack': True}
+    write_json(_rec_file(stage), rec)
 
     loader = ('fabric' if deps.get('fabric-loader') else 'quilt' if deps.get('quilt-loader') else
               'neoforge' if deps.get('neoforge') else 'forge' if deps.get('forge') else 'vanilla')
@@ -419,11 +481,10 @@ def install_modpack(pid, slug, title, icon, inst, on_progress=None, version_id=N
         'versionName': ver.get('version_number') or ver.get('name') or '', 'installedAt': int(time.time() * 1000),
         'files': installed_rel,
     }
-    write_json(_meta_file(inst), meta)
-    try:
-        os.remove(pack_path)
-    except OSError:
-        pass
+    write_json(_meta_file(stage), meta)
+    os.remove(pack_path)
+    say('Применяю сборку…', 1)
+    _apply_pack(inst, stage, obsolete)
     return {**meta, 'modCount': len(mod_files)}
 
 

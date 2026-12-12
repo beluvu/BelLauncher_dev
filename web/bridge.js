@@ -32,6 +32,7 @@ window.addEventListener('unhandledrejection', (e) => { try { window.__errs.push(
     },
     packs: {
       list: () => call('packs_list'),
+      versions: (id) => call('packs_versions', id),
       install: (a) => call('packs_install', a),
       select: (slug) => call('packs_select', slug),
       clear: () => call('packs_clear'),
@@ -59,8 +60,8 @@ window.addEventListener('unhandledrejection', (e) => { try { window.__errs.push(
       profile: (nick) => call('social_profile', { nick }),
       profileSet: (bio, show) => call('social_profile_set', { bio, show }),
       nickChange: (nick) => call('social_nick_change', { nick }),
-      passwordSet: (password) => call('social_password_set', { password }),
-      login: (nick, password) => call('social_login', { nick, password }),
+      google: (link = false) => call('social_google', link),
+      cancelGoogle: () => call('social_google_cancel'),
       appearanceSet: (avatar, items, all) => call('social_appearance_set', { avatar, items, all }),
       chat: (after) => call('social_chat', after || 0),
       chatSend: (text) => call('social_chat_send', text),

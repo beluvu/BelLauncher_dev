@@ -1,6 +1,5 @@
-"""Друзья: вход не нужен. Аккаунт = ник, привязанный к ключу кошелька (железо + установка).
-Все действия идут через функции social_* и news_list в Supabase. Проверки прав и мут делает база."""
-from . import coins
+"""Социальные функции. Для регистрации нужен подтверждённый вход через Google."""
+from . import google_auth, coins
 
 
 class SocialError(Exception):
@@ -20,27 +19,12 @@ def _ok(r):
     return r
 
 
-def password_set(password):
-    return _call('social_password_set', p_password=str(password or ''))
-
-
-def login(nick, password):
-    """Вход по нику и паролю: сервер отдаёт ключ аккаунта, он сохраняется на этом ПК."""
-    try:
-        r = coins._rpc('social_login', p_nick=str(nick or '').strip(), p_password=str(password or ''))
-    except ValueError as e:
-        raise SocialError(str(e)) from None
-    _ok(r)
-    coins.set_account_key(r.get('key'))
-    return {'nick': r.get('nick')}
-
-
 def me():
     return _call('social_me')
 
 
 def register(nick):
-    return _call('social_register', p_nick=str(nick or '').strip())
+    return google_auth.register(nick)
 
 
 def profile_set(bio, show):

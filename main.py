@@ -1,5 +1,6 @@
 """Beluvu Launcher — точка входа. Окно на системном WebView2."""
 import ctypes
+import importlib.util
 import os
 import sys
 import threading
@@ -141,9 +142,10 @@ def main():
         _log('main: window created')
         _attach_probe(window)
         # BELUVU_DEBUG=1 — открыть DevTools (ошибки JavaScript видны в консоли)
-        # Движок окна — Qt (QtWebEngine, Chromium внутри): не зависит от системного WebView2
-        _log('gui=qt')
-        webview.start(gui='qt', debug=os.environ.get('BELUVU_DEBUG') == '1')
+        # Для Qt нужны и PyQt6, и адаптер qtpy. Компактная Windows-сборка использует WebView2.
+        gui = 'qt' if importlib.util.find_spec('qtpy') and importlib.util.find_spec('PyQt6') else 'edgechromium'
+        _log('gui=' + gui)
+        webview.start(gui=gui, debug=os.environ.get('BELUVU_DEBUG') == '1')
     except Exception as e:
         tb = traceback.format_exc()
         _log('FATAL\n' + tb)

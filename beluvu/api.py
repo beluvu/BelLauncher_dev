@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from . import coins, helper, installs, instance, launch, modrinth, paths, promo, settings, skins, social, support_build, uninstall, update, versions
+from . import coins, custom_installs, google_auth, helper, installs, instance, launch, modrinth, paths, promo, settings, skins, social, support_build, uninstall, update, versions
 from .config import APP_VERSION, SOCIAL_ENABLED
 from .util import rm_rf
 
@@ -76,12 +76,6 @@ class Api:
     def coins_buy_theme(self, tid=None):
         return self._coins(coins.buy_theme, tid)
 
-    def coins_open_case(self, cid=None):
-        return self._coins(coins.open_case, cid)
-
-    def coins_roll_free(self):
-        return self._coins(coins.roll_free)
-
     def coins_sell_nft(self, cid=None):
         return self._coins(coins.sell_nft, cid)
 
@@ -100,8 +94,10 @@ class Api:
     def modrinth_search(self, a):
         a = a or {}
         s = settings.get()
+        all_packs = a.get('kind') == 'modpack' and a.get('allVersions')
         return modrinth.search_page(kind=a.get('kind'), query=str(a.get('query') or '')[:100],
-                                    mc=s.get('version'), loader=s.get('loader'), page=a.get('page') or 1)
+                                    mc=None if all_packs else s.get('version'),
+                                    loader=None if all_packs else s.get('loader'), page=a.get('page') or 1)
 
     def modrinth_install(self, a):
         a = a or {}
@@ -115,7 +111,7 @@ class Api:
             done = modrinth.install(str(a.get('id')), kwargs['kind'], kwargs['mc'], kwargs['loader'],
                                     inst, kwargs['slug'], kwargs['title'], icon=kwargs['icon'])
             # мод запоминаем: при запуске другой версии подтянется, если есть сборка под неё
-            if a.get('kind') == 'mod' and a.get('slug') and not s.get('selectedModpack'):
+            if a.get('kind') == 'mod' and a.get('slug') and not s.get('selectedModpack') and not s.get('selectedInstall'):
                 prefs = list(s.get('preferredMods') or [])
                 if str(a['slug']) not in prefs:
                     prefs.append(str(a['slug']))
@@ -129,7 +125,7 @@ class Api:
     def _social(self, fn, *a, **k):
         try:
             return {'ok': True, 'data': fn(*a, **k)}
-        except social.SocialError as e:
+        except (social.SocialError, ValueError) as e:
             return {'ok': False, 'error': str(e)}
         except Exception as e:  # noqa: BLE001
             return {'ok': False, 'error': 'Ошибка: ' + str(e)}
@@ -160,15 +156,14 @@ class Api:
         a = a or {}
         return self._social(social.profile_set, a.get('bio'), a.get('show'))
 
-    def social_password_set(self, a=None):
-        return self._social(social.password_set, (a or {}).get('password'))
-
-    def social_login(self, a=None):
-        a = a or {}
-        return self._social(social.login, a.get('nick'), a.get('password'))
-
     def social_nick_change(self, a=None):
         return self._social(social.nick_change, (a or {}).get('nick'))
+
+    def social_google(self, link=False):
+        return self._social(google_auth.sign_in, link is True)
+
+    def social_google_cancel(self):
+        return google_auth.cancel()
 
     def update_check(self):
         try:
@@ -292,7 +287,10 @@ class Api:
             rec = custom_installs.update(str(a.get('id')), a.get('patch') or {})
         except ValueError as e:
             return {'ok': False, 'error': str(e)}
-        return {'ok': True, 'data': rec}
+        state = settings.get()
+        if state.get('selectedInstall') == rec['id']:
+            state = installs.select('inst:' + rec['id'])
+        return {'ok': True, 'data': rec, 'settings': state}
 
     def installs_duplicate(self, item_id):
         try:
@@ -308,8 +306,8 @@ class Api:
             return {'ok': False, 'error': str(e)}
         s = settings.get()
         if s.get('selectedInstall') == str(item_id):
-            settings.update({'selectedInstall': None})
-        return {'ok': True}
+            s = settings.update({'selectedInstall': None})
+        return {'ok': True, 'settings': s}
 
     def installs_open(self, key):
         key = str(key)
@@ -350,6 +348,12 @@ class Api:
     def packs_list(self):
         return modrinth.list_packs(instance.instances_root())
 
+    def packs_versions(self, pid):
+        try:
+            return {'ok': True, 'items': modrinth.pack_versions(str(pid))}
+        except Exception as e:
+            return {'ok': False, 'error': str(e)}
+
     def _pack_flow(self, a, select_after):
         a = a or {}
         slug = str(a.get('slug') or 'pack')
@@ -372,9 +376,10 @@ class Api:
             except Exception as e:  # noqa: BLE001
                 warning = 'Сборка установлена, но мод для скинов и плащей не поставился: ' + str(e)
             self.emit({'type': 'pack', 'slug': slug, 'done': True})
+            active = (settings.get().get('selectedModpack') or {}).get('slug') == slug
             nxt = (settings.update({'selectedModpack': {'id': info['id'], 'slug': slug, 'title': info['title']},
                                     'version': info.get('mc'), 'loader': info.get('loader')})
-                   if select_after else settings.get())
+                   if select_after or active else settings.get())
             return {'ok': True, 'settings': nxt, 'info': info, 'warning': warning}
         except Exception as e:  # noqa: BLE001
             self.emit({'type': 'pack', 'slug': slug, 'done': True, 'error': str(e)})

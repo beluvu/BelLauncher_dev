@@ -1,4 +1,4 @@
-/* Друзья: список игроков, общий чат, личные сообщения, профиль с NFT. Вход не нужен: ник привязан к установке. */
+/* Друзья: список игроков, общий чат, личные сообщения, профиль с NFT. Вход через Google и локальный ключ. */
 const POLL = {};
 function stopPolls() { for (const k of Object.keys(POLL)) { clearInterval(POLL[k]); delete POLL[k]; } }
 function startPoll(name, fn, ms) { clearInterval(POLL[name]); POLL[name] = setInterval(fn, ms); }
@@ -45,27 +45,68 @@ function composer(form, target, placeholder) {
 }
 
 /* ---------- регистрация ---------- */
+function googleButton(link = false) {
+  if (FR.signingIn) return `<p role="status">${tr('g_wait')}</p><button class="btn" data-act="fr-cancel">${tr('app_cancel')}</button>`;
+  return `<button type="button" class="google-sign" data-act="fr-google" ${link ? 'data-link' : ''}>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"/>
+      <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.29-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.72 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+      <path fill="#fbbc05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9z"/>
+      <path fill="#ea4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.58 10.58 0 0 0 12 1a11 11 0 0 0-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36z"/>
+    </svg>${tr(link ? 'g_link' : 'g_sign')}</button>`;
+}
 function registerBox() {
-  return `<div class="panel pad authbox">
-    <h2 style="font-size:20px">${tr('fr_pick_nick')}</h2>
-    <p class="muted" style="margin:8px 0 14px">${tr('fr_nick_hint')}</p>
-    <form class="form" data-form="fr-register">
-      <input class="input" name="nick" placeholder="${tr('fr_nick_ph')}" required maxlength="16">
-      <div class="err" id="frErr" style="min-height:18px"></div>
-      <button class="btn primary" type="submit">${tr('fr_continue')}</button>
-    </form>
-    <div class="kicker" style="margin-top:18px">${tr('fr_have_account')}</div>
-    <form class="form" data-form="fr-login" style="margin-top:8px">
-      <input class="input" name="nick" placeholder="${tr('fr_nick')}" autocomplete="username" maxlength="16">
-      <input class="input" name="password" type="password" placeholder="${tr('fr_password')}" autocomplete="current-password" maxlength="64">
-      <div class="err" id="frLoginErr" style="min-height:18px"></div>
-      <button class="btn" type="submit">${tr('fr_login_pw')}</button>
-    </form></div>`;
+  return `<section class="friends-login">
+    <div class="friends-picture"><strong>${tr('fr_title')}</strong><p>${tr('g_caption')}</p></div>
+    <div class="friends-form">
+      <div class="kicker">Beluvu ID</div>
+      <h2>${tr(FR.needsNick ? 'fr_pick_nick' : 'g_title')}</h2>
+      <p class="muted">${tr(FR.needsNick ? 'fr_nick_hint' : 'g_hint')}</p>
+      ${FR.needsNick ? `<form class="form" data-form="fr-register">
+        <input class="input" name="nick" placeholder="${tr('fr_nick_ph')}" required minlength="3" maxlength="16" autocomplete="off">
+        <button class="btn primary" type="submit">${tr('fr_continue')}</button>
+        <button class="btn ghost" type="button" data-act="fr-cancel">${tr('app_cancel')}</button>
+      </form>` : googleButton()}
+      <div class="err" role="alert" id="frErr"></div>
+    </div>
+  </section>`;
+}
+async function signInGoogle(link) {
+  if (FR.signingIn || FR.busy) return;
+  if (link && !await ask(tr('g_link'), `<p>${tr('g_confirm')}</p>`, tr('g_link'))) return;
+  FR.signingIn = true;
+  if (link) $('#frGoogle').innerHTML = googleButton(true);
+  else renderFriends();
+  let r;
+  try { r = await api.social.google(link); }
+  catch (_) { r = null; }
+  finally { FR.signingIn = false; }
+  if (r?.ok && r.data?.nick) {
+    S.acc = { nick:r.data.nick, google:true };
+    toast(tr('fr_logged_in', S.acc.nick));
+    if (S.view === 'friends') go('friends');
+    return;
+  }
+  FR.needsNick = !!(r?.ok && r.data?.needsNick);
+  if (S.view !== 'friends') return;
+  if (S.acc) {
+    const box = $('#frGoogle');
+    if (box) box.innerHTML = googleButton(true);
+    toast(frErr(r), true);
+  } else {
+    renderFriends();
+    if (FR.needsNick) $('.friends-form input').focus();
+    else $('#frErr').textContent = frErr(r);
+  }
 }
 
 /* ---------- мессенджер: вкладка «Друзья» заменяет весь интерфейс лаунчера ---------- */
-const MI = (n) => `<span class="mi mi-${n}" aria-hidden="true"></span>`;
-function messengerOn() { return !!S.social && S.view === 'friends'; }
+const MI = n => ({
+  chat: ICON.chat, gear: ICON.settings, search: searchIcon,
+  person: SVG('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>'),
+  bell: SVG('<path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/>')
+})[n];
+function messengerOn() { return !!S.acc && !!S.social && S.view === 'friends'; }
 // настройки мессенджера (тема и размер окна) хранятся локально; без хранилища — по умолчанию
 function msgPref(key, def) { try { return localStorage.getItem('beluvu-msg-' + key) || def; } catch (e) { return def; } }
 function msgSetPref(key, val) { try { localStorage.setItem('beluvu-msg-' + key, val); } catch (e) { /* без хранилища — не страшно */ } }
@@ -77,7 +118,7 @@ function messengerShell() {
   app.innerHTML = `
     <div class="msg-app ${compact ? 'compact' : ''}" data-mtheme="${theme}">
       <header class="msg-top pywebview-drag-region">
-        <span class="msg-title">${tr('fr_title')}</span><span class="spacer"></span>
+        <button class="msg-home pywebview-no-drag" data-act="fr-back">← ${tr('nav_home')}</button><span class="msg-title">${tr('fr_title')}</span><span class="spacer"></span>
         <button class="msg-ctl pywebview-no-drag" data-act="fr-theme" title="${tr('msg_theme')}">${theme === 'dark' ? '☀' : '☾'}</button>
         <button class="msg-ctl pywebview-no-drag" data-act="fr-size" title="${compact ? tr('msg_full') : tr('msg_small')}">${compact ? '⤢' : '⤡'}</button>
         <a class="tg-link pywebview-no-drag" data-act="fr-tg" href="#">${tr('tg_link')}</a>
@@ -89,7 +130,7 @@ function messengerShell() {
       </header>
       <div class="msg-body">
         <nav class="msg-rail">
-          <button data-act="fr-back" title="${tr('menu')}">${MI('menu')}</button>
+
           <button data-act="fr-rail" data-rail="chat" title="${tr('fr_general')}">${MI('chat')}</button>
           <button data-act="fr-rail" data-rail="profile" title="${tr('fr_my_profile')}">${MI('person')}</button>
           ${S.social ? `<button data-nav="news" title="${tr('nav_news')}">${MI('bell')}</button>` : ''}
@@ -97,6 +138,7 @@ function messengerShell() {
           <button data-nav="settings" title="${tr('nav_settings')}">${MI('gear')}</button>
         </nav>
         <aside class="msg-list">
+          <button class="fr-row msg-me" data-act="fr-rail" data-rail="profile"><span class="av">${esc(S.acc.nick[0])}</span><span>${esc(S.acc.nick)}<small>${tr('fr_my_profile')}</small></span></button>
           <div class="msg-search">${MI('search')}<input class="input" id="frSearch" placeholder="${tr('fr_search')}" autocomplete="off" value="${esc(FR.q)}"></div>
           <button class="fr-row chat-row" data-act="fr-general"><span class="av">#</span><span>${tr('fr_general')}</span></button>
           <button class="fr-row helper-row" data-act="fr-helper"><span class="av">✨</span><span>${tr('fr_helper')}</span></button>
@@ -176,7 +218,7 @@ async function installHelper(raw) {
 
 /* ---------- вкладка ---------- */
 function renderFriends() {
-  if (!S.acc) { const box = $('#frConvo'); if (box) box.innerHTML = registerBox(); return; }
+  if (!S.acc) { content().innerHTML = registerBox(); return; }
   paintPlayers();
   paintTab();
 }
@@ -242,12 +284,7 @@ async function renderOwnProfile(body) {
       <button class="btn" type="submit">${tr('fr_change_nick')}</button>
     </form>
     <div class="muted fr-hint">${tr('fr_nick_change_hint')}</div>
-    <div class="kicker" style="margin-top:14px">${tr('fr_pw_other_pc')}</div>
-    <form class="fr-nickform" data-form="fr-password">
-      <input class="input" name="text" type="password" minlength="6" maxlength="64" placeholder="${tr('fr_new_pw')}" autocomplete="new-password">
-      <button class="btn" type="submit">${tr('fr_save_pw')}</button>
-    </form>
-    <div class="muted fr-hint">${tr('fr_pw_hint')}</div>
+    <div id="frGoogle">${S.acc.google ? '✓ Google' : googleButton(true)}</div>
     <div class="kicker" style="margin-top:14px">${tr('fr_bio_label')}</div>
     <textarea class="input" id="frBio" maxlength="140" rows="3" placeholder="${tr('fr_bio')}">${esc((me && me.ok && me.data.bio) || '')}</textarea>
     <div class="kicker" style="margin-top:14px">${tr('fr_my_gifts')} (NFT): ${gifts.length}</div>
@@ -464,7 +501,7 @@ function enterView(view) {
 /* ---------- настройки ---------- */
 function accountRow() {
   if (S.acc) return `<div class="set-row"><div class="l"><b>${tr('fr_account')}</b><small>${tr('fr_nick_in_launcher')}: ${esc(S.acc.nick)}</small></div><div class="field"><button class="btn" data-nav="friends">${tr('nav_friends')}</button></div></div>`;
-  return `<div class="set-row"><div class="l"><b>${tr('fr_account')}</b><small>${tr('fr_nick_not_set')}</small></div><div class="field"><button class="btn" data-nav="friends">${tr('fr_pick_nick_btn')}</button></div></div>`;
+  return `<div class="set-row"><div class="l"><b>${tr('fr_account')}</b><small>${tr('fr_nick_not_set')}</small></div><div class="field"><button class="btn" data-nav="friends">${tr('g_sign')}</button></div></div>`;
 }
 
 /* ---------- действия ---------- */
@@ -482,31 +519,10 @@ document.addEventListener('submit', async (e) => {
       const nick = f.nick.value.trim();
       r = await api.social.register(nick);
       if (!r || !r.ok) { const err = $('#frErr'); if (err) err.textContent = frErr(r); return; }
-      S.acc = { nick: r.data.nick || nick };
+      FR.needsNick = false;
+      S.acc = { nick: r.data.nick || nick, google:true };
       toast(tr('fr_welcome', S.acc.nick));
       go('friends');
-      return;
-    }
-    if (kind === 'fr-login') {
-      const nick = f.nick.value.trim();
-      const password = f.password.value;
-      r = await api.social.login(nick, password);
-      if (!r || !r.ok || r.data.ok === false) {
-        const err = $('#frLoginErr');
-        if (err) err.textContent = trMsg(r && r.data && r.data.error) || frErr(r);
-        return;
-      }
-      S.acc = { nick: r.data.nick || nick };
-      toast(tr('fr_logged_in', S.acc.nick));
-      go('friends');
-      return;
-    }
-    if (kind === 'fr-password') {
-      const password = f.text.value;
-      r = await api.social.passwordSet(password);
-      if (!r || !r.ok || r.data.ok === false) return toast(trMsg(r && r.data && r.data.error) || frErr(r), true);
-      f.text.value = '';
-      toast(tr('fr_pw_saved'));
       return;
     }
     if (kind === 'fr-nick') {
@@ -569,6 +585,13 @@ document.addEventListener('click', async (e) => {
   const a = e.target.closest('[data-act^="fr-"]');
   if (!a) return;
   const act = a.dataset.act;
+  if (act === 'fr-google') return signInGoogle(a.hasAttribute('data-link'));
+  if (act === 'fr-cancel') {
+    FR.needsNick = false;
+    await api.social.cancelGoogle();
+    if (!S.acc && S.view === 'friends') renderFriends();
+    return;
+  }
   if (act === 'fr-tab') { FR.tab = a.dataset.tab; FR.viewNick = null; paintTab(); if (FR.tab === 'chat') pollChat(true); if (FR.tab === 'dm') pollDm(true); return; }
   if (act === 'fr-peer') { return openPeer(a.dataset.nick); }
   if (act === 'fr-write') { return openPeer(a.dataset.nick); }

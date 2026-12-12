@@ -8,3 +8,5 @@ dist/
 __pycache__/
 *.secret.json
 install.id
+
+supabase/.temp/

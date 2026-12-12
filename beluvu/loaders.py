@@ -5,7 +5,7 @@ import subprocess
 import sys
 import urllib.parse
 
-from . import paths
+from . import magma, paths
 from .util import download, fetch_json
 
 FABRIC_META = 'https://meta.fabricmc.net/v2/versions/loader'
@@ -178,6 +178,8 @@ def ensure(loader, mc, o=None):
     o = o or {}
     if not loader or loader == 'vanilla':
         return None
+    if loader == 'magma':
+        return _write_profile(magma.profile(mc))
     if loader == 'fabric':
         return ensure_fabric(mc)
     if loader == 'quilt':

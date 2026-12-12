@@ -9,12 +9,13 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import coins, custom_installs, instance, java, loaders, modrinth, paths, presence, settings, skins, versions
+from .config import APP_VERSION
 from .util import download, file_hash, read_json, write_json
 
 WIN = sys.platform == 'win32'
 OS_KEY = {'win32': 'windows', 'darwin': 'osx'}.get(sys.platform, 'linux')
 NICK_RE = settings.NICK
-LAUNCHER_NAME, LAUNCHER_VERSION = 'beluvu-launcher', '1.0.0'
+LAUNCHER_NAME, LAUNCHER_VERSION = 'beluvu-launcher', APP_VERSION
 ASSET_HOST = 'https://resources.download.minecraft.net'
 
 _state = {'busy': False}
@@ -175,7 +176,8 @@ def prepare_libraries(vchain, natives_dir, say, status):
             continue
         dest = os.path.join(lib_root, *rel.split('/'))
         classpath.append(dest)
-        if not os.path.exists(dest) or (size and os.path.getsize(dest) != size):
+        pinned = vchain.get('id', '').startswith('magma-core-') and lib.get('sha1')
+        if not os.path.exists(dest) or (size and os.path.getsize(dest) != size) or (pinned and file_hash(dest, 'sha1') != pinned):
             if url:
                 todo.append((url, dest, sha1))
             elif not os.path.exists(dest):
@@ -304,6 +306,9 @@ def play(emit):
     try:
         s = settings.get()
         pack = None
+        rec = custom_installs.current(s)
+        if rec:
+            s = {**s, 'version': rec['version'], 'loader': rec['loader']}
         if s.get('selectedModpack') and s['selectedModpack'].get('slug'):
             pack = modrinth.read_pack_meta(instance.dir_for(s))
             if not pack:
@@ -320,7 +325,6 @@ def play(emit):
         major = (vjson.get('javaVersion') or {}).get('majorVersion') or 8
 
         # своя установка может задать свою Java, память и JVM-аргументы; пустое поле — глобальные настройки
-        rec = custom_installs.current(s)
         status(f'Проверяю Java {major}…')
         own_java = (rec or {}).get('javaPath')
         java_path = own_java if own_java and os.path.isfile(own_java) else \
@@ -358,7 +362,7 @@ def play(emit):
             say('Ванильный запуск: скины и плащи не работают, нужен загрузчик модов')
 
         # любимые моды подтягиваем только в обычную игру: в сборку ничего чужого не добавляем
-        if not s.get('selectedModpack') and loader != 'vanilla':
+        if not rec and not s.get('selectedModpack') and loader != 'vanilla':
             for slug in s.get('preferredMods') or []:
                 try:
                     modrinth.install_by_slug(slug, 'mod', s['version'], loader, inst)

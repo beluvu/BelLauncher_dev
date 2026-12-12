@@ -4,11 +4,11 @@ import re
 import secrets
 import threading
 
-from . import paths
+from . import magma, paths
 from .util import write_json
 
 NICK = re.compile(r'^[A-Za-z0-9_]{3,16}$')   # 16 — жёсткий предел Minecraft
-LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt']
+LOADERS = ['vanilla', 'fabric', 'magma', 'forge', 'neoforge', 'quilt']
 SKIN_TYPES = ['steve', 'alex', 'custom']
 THEMES = ['light', 'dark']
 _lock = threading.RLock()
@@ -22,7 +22,7 @@ def _defaults():
     return {
         'nick': None, 'version': None, 'loader': 'fabric', 'ramGb': 4,
         'skin': {'type': 'steve', 'id': None}, 'uploads': [], 'preferredMods': [], 'selectedModpack': None, 'selectedInstall': None, 'showPresence': True, 'friendsOverlay': True,
-        'theme': 'light'
+        'theme': 'light', 'favoriteInstalls': []
     }
 
 
@@ -70,6 +70,8 @@ def update(patch):
             if patch['loader'] not in LOADERS:
                 raise ValueError('Этот загрузчик пока не поддерживается')
             s['loader'] = patch['loader']
+        if s.get('loader') == 'magma' and ('loader' in patch or 'version' in patch):
+            magma.check(s.get('version'))
         if 'ramGb' in patch:
             try:
                 n = int(patch['ramGb'])
@@ -82,6 +84,11 @@ def update(patch):
             if patch['theme'] not in THEMES:
                 raise ValueError('Неизвестная тема')
             s['theme'] = patch['theme']
+        if 'favoriteInstalls' in patch:
+            stars = patch['favoriteInstalls']
+            if not isinstance(stars, list) or not all(isinstance(k, str) for k in stars):
+                raise ValueError('Некорректный список избранного')
+            s['favoriteInstalls'] = list(dict.fromkeys(stars))
         if 'preferredMods' in patch:
             s['preferredMods'] = patch['preferredMods'] if isinstance(patch['preferredMods'], list) else []
         if 'selectedModpack' in patch:

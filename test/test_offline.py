@@ -189,18 +189,8 @@ class TestApiSmoke(Base):
         self.assertEqual(a.packs_clear()['selectedModpack'], None)
 
 
-@unittest.skipIf(sys.platform == 'win32', 'поддельная java — shell-скрипт, Windows его не запускает')
 class TestPlayEndToEnd(Base):
     """play() целиком: сеть подменена, Java — фейковый скрипт, который печатает аргументы и выходит."""
-
-    def _fake_java(self):
-        d = os.path.join(self.tmp, 'fakejava', 'bin')
-        os.makedirs(d)
-        p = os.path.join(d, 'java')
-        with open(p, 'w') as f:
-            f.write('#!/bin/sh\necho "ARGS:$@"\nexit 3\n')
-        os.chmod(p, 0o755)
-        return p
 
     def _vanilla(self):
         return {'id': '1.21.4', 'mainClass': 'net.minecraft.client.main.Main', 'javaVersion': {'majorVersion': 21},
@@ -223,16 +213,39 @@ class TestPlayEndToEnd(Base):
         ]
 
     def _run(self, emitted):
-        ps = self._patches(self._fake_java())
+        # Реальный дочерний процесс без зависимости от POSIX shell или установленной JRE.
+        popen = launch.subprocess.Popen
+
+        def run_java(cmd, **kwargs):
+            self.assertEqual(cmd[0], 'test-java')
+            script = "import sys; print('ARGS:', *sys.argv[1:]); sys.exit(3)"
+            return popen([sys.executable, '-X', 'utf8', '-c', script, *cmd[1:]], **kwargs)
+
+        ps = self._patches('test-java')
+        ps.append(mock.patch.object(launch.subprocess, 'Popen', run_java))
+        ps.append(mock.patch.object(launch.presence, 'watch'))
         for p in ps:
             p.start()
             self.addCleanup(p.stop)
         launch.play(emitted.append)
         import time
         for _ in range(100):
-            if not launch.is_running():
+            if any(e['type'] == 'closed' for e in emitted):
                 break
             time.sleep(0.05)
+
+    def test_custom_launch_uses_own_folder_and_memory(self):
+        api = api_mod.Api.__new__(api_mod.Api)
+        item = api.installs_create({'name': 'Мир', 'version': '1.21.4', 'loader': 'vanilla'})['data']
+        api.installs_select('inst:' + item['id'])
+        api.installs_update({'id': item['id'], 'patch': {'ramGb': 8}})
+        emitted = []
+        self._run(emitted)
+        with open(os.path.join(paths.logs(), 'latest.log'), encoding='utf-8') as f:
+            log = f.read()
+        self.assertIn('-Xmx8G', log)
+        self.assertIn('--gameDir ' + paths.instance('custom-' + item['id']), log)
+        self.assertEqual(emitted[-1]['type'], 'closed')
 
     def test_vanilla_play_starts_and_reports_exit(self):
         settings.update({'version': '1.21.4', 'loader': 'vanilla'})

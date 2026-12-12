@@ -2,8 +2,8 @@
 const api = window.beluvu;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LOADER = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
-const LOADERS = ['vanilla', 'fabric', 'quilt', 'forge', 'neoforge'];
+const LOADER = { vanilla: 'Vanilla', fabric: 'Fabric', magma: 'Magma Core', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+const LOADERS = ['vanilla', 'fabric', 'magma', 'quilt', 'forge', 'neoforge'];
 const MODRINTH = 'assets/modrinth.png';
 const LOGO = 'assets/logo.png';
 const fmtNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0));
@@ -29,8 +29,9 @@ const ICON = {
   min: SVG('<path d="M5 12h14"/>'), max: SVG('<rect x="5" y="5" width="14" height="14" rx="1.5"/>'), close: SVG('<path d="M6 6l12 12M18 6L6 18"/>'),
 };
 const VIEWS = [
-  ['home', tr('nav_home'), 'home'], ['friends', tr('nav_friends'), 'users'], ['news', tr('nav_news'), 'info'], ['versions', tr('nav_versions'), 'versions'], ['packs', tr('nav_packs'), 'packs'],
+  ['home', tr('nav_home'), 'home'], ['versions', tr('nav_versions'), 'versions'], ['packs', tr('nav_packs'), 'packs'],
   ['mods', tr('nav_mods'), 'mods'], ['resourcepacks', tr('nav_resourcepacks'), 'res'], ['shaders', tr('nav_shaders'), 'shaders'],
+  ['friends', tr('nav_friends'), 'users'], ['news', tr('nav_news'), 'info'],
   ['skins', tr('nav_skins'), 'skins'], ['crystals', tr('nav_crystals'), 'coin'], ['settings', tr('nav_settings'), 'settings'], ['about', tr('nav_about'), 'info'],
 ];
 const TITLES = Object.fromEntries(VIEWS.map(([k, t]) => [k, t]));
@@ -38,7 +39,7 @@ const TITLES = Object.fromEntries(VIEWS.map(([k, t]) => [k, t]));
 const S = {
   st: null, info: null, installs: [], running: false, status: null, view: 'home', headUrl: null,
   vers: { list: null, loading: false, q: '', error: null, latest: null },
-  pack: { tab: 'find', q: '', source: 'modrinth', onlyMc: false, items: [], loading: false, error: null, busy: {}, seq: 0, mine: null, confirm: null, page: 1, pages: 1, total: 0 },
+  pack: { tab: 'find', q: '', source: 'modrinth', onlyMc: false, items: [], loading: false, error: null, busy: Object.create(null), seq: 0, page: 1, pages: 1, total: 0 },
   mods: { q: '', source: 'modrinth', items: [], loading: false, error: null, busy: null, seq: 0, installed: [], installedLoading: false, filter: '', confirm: null, page: 1, pages: 1, total: 0 },
   skins: { previews: {}, busy: false },
   busyPlay: false, pal: null, coins: null, crys: { tab: 'shop', spinning: false, timer: null },
@@ -66,18 +67,17 @@ async function reloadState() {
   // состояние и установки запрашиваем параллельно
   const [r, inst] = await Promise.all([api.state.get(), api.installs.list().catch(() => [])]);
   S.info = r.info; S.running = r.running; S.st = r.settings; S.installs = inst;
+  library.favorites = new Set(Array.isArray(S.st?.favoriteInstalls) ? S.st.favoriteInstalls : []);
   S.social = !!(r.info && r.info.social);
-  // аккаунт друзей — сетевой запрос к серверу; не даём ему держать весь интерфейс:
-  // ждём максимум 4 с, а если сервер медленный — дообновляем вкладку, когда ответ придёт
   if (!S.social) { S.acc = null; return; }
-  let late = false;
-  const accP = api.social.me().then((acc) => {
+  // Главная доступна сразу, даже если сеть недоступна.
+  api.social.me().then((acc) => {
     S.acc = acc && acc.ok && acc.data && acc.data.registered ? acc.data : null;
   }).catch(() => { S.acc = null; }).then(() => {
-    if (late && S.view === 'friends') go('friends');
+    if (S.view === 'friends' && S.acc) go('friends');
+    const nick = $('.profile .nm');
+    if (nick && S.acc) { nick.textContent = S.acc.nick; $('.profile .st').textContent = tr('online'); }
   });
-  const limit = new Promise((res) => setTimeout(() => { late = true; res(); }, 4000));
-  await Promise.race([accP, limit]);
 }
 async function loadHead() {
   const sk = S.st.skin || {};
@@ -85,7 +85,7 @@ async function loadHead() {
     S.headUrl = sk.type === 'custom' && sk.id ? await api.skins.data(sk.id) : await api.skins.builtin(sk.type || 'steve');
   } catch (e) { S.headUrl = null; }
   const h = $('#head');
-  if (h) h.style.backgroundImage = S.headUrl ? `url('${S.headUrl}')` : 'none';
+  if (h) { h.classList.toggle('fallback', !S.headUrl); h.style.backgroundImage = S.headUrl ? `url('${S.headUrl}')` : 'none'; }
 }
 const activeInstall = () => S.installs.find((x) => x.active) || null;
 function currentTitle() {
@@ -122,7 +122,7 @@ function shell() {
   $('#app').classList.remove('msg-on');
   // «Друзья» и «Новости» показываются только когда чат включён (SOCIAL_ENABLED в config.py)
   const nav = VIEWS.filter(([k]) => S.social || (k !== 'friends' && k !== 'news')).map(([k, label, ic]) => {
-    const GROUP = { home: 'grp_game', friends: 'grp_social', packs: 'grp_packs', skins: 'grp_skins' };
+    const GROUP = { home: 'grp_game', friends: 'grp_social', mods: 'lib_content', skins: 'grp_skins' };
     const group = GROUP[k] ? `<div class="nav-label">${tr(GROUP[k])}</div>` : '';
     return group + `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}">${ICON[ic]}<span>${tr('nav_' + k)}</span></button>`;
   }).join('');
@@ -131,7 +131,7 @@ function shell() {
     <aside class="side">
       <div class="brand"><img src="${LOGO}" alt=""><div><b>Beluvu</b><small>Launcher</small></div></div>
       <div class="profile" data-nav="skins" title="${tr('app_profile_title')}">
-        <div class="head" id="head" style="background-image:url('${S.headUrl || ''}')"></div>
+        <div class="head ${S.headUrl ? '' : 'fallback'}" id="head" data-initial="${esc((S.st.nick || 'P')[0].toUpperCase())}"  style="background-image:url('${S.headUrl || ''}')"></div>
         <div><div class="nm">${esc(S.acc ? S.acc.nick : S.st.nick)}</div><div class="st">${S.social && S.acc ? tr('online') : tr('offline')}</div></div>
       </div>
       <nav class="nav">${nav}</nav>
@@ -153,7 +153,7 @@ function shell() {
 }
 function setNav() {
   document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === S.view && b.tagName === 'BUTTON'));
-  const t = $('#ttl'); if (t) t.textContent = TITLES[S.view] ? tr('nav_' + S.view) : '';
+  const t = $('#ttl'); if (t) t.textContent = TITLES[S.view] ? tr('nav_' + S.view) : tr('app_new_install');
   const b = $('#badge');
   if (b) {
     const src = S.view === 'packs' ? S.pack.source : (['mods', 'resourcepacks', 'shaders'].includes(S.view) ? S.mods.source : null);
@@ -163,17 +163,22 @@ function setNav() {
 
 /* ---------- маршруты ---------- */
 const RENDER = {
-  home: renderHome, friends: () => renderFriends(), news: () => renderNews(), versions: renderVersions, packs: renderPacks, mods: renderMods,
+  home: () => renderHome(), friends: () => renderFriends(), news: () => renderNews(), versions: renderVersions, packs: renderPacks, mods: renderMods,
   resourcepacks: renderMods, shaders: renderMods, skins: renderSkins, crystals: renderCrystals, settings: renderSettings, about: renderAbout,
   newinstall: () => renderNewInstall(),
 };
 function go(view) {
+  if (['mods', 'resourcepacks', 'shaders'].includes(view) && (!S.st.version || Object.keys(S.pack.busy).length)) {
+    return toast(tr(S.st.version ? 'lib_close' : 'version_none'), true);
+  }
   stopPolls();
   resetSocial(view);
   const was = S.view;
+  if (was !== view && content()) content().scrollTop = 0;
   S.view = view;
   // Вход в «Друзья» и выход из них меняют всю оболочку (мессенджер <-> обычный лаунчер)
   if (view === 'friends' || was === 'friends') shell();
+  if (view === 'versions' && was !== view) S.vers.loader = S.st.loader;
   if (view === 'mods') S.mods.kind = 'mod';
   if (view === 'resourcepacks') S.mods.kind = 'resourcepack';
   if (view === 'shaders') S.mods.kind = 'shader';
@@ -188,43 +193,15 @@ function go(view) {
 const content = () => $('#content');
 
 /* ---------- главная ---------- */
-function renderHome() {
-  const a = activeInstall();
-  const busy = S.running || S.busyPlay;
-  const cards = S.installs.map((x) => `
-    <div class="panel inst ${x.active ? 'on' : ''}" data-select-install="${esc(x.key)}">
-      <button class="inst-more" data-inst-menu="${esc(x.key)}" title="${tr('app_actions')}" aria-label="${tr('app_actions')}">⋯</button>
-      <div class="row">${ico(x, 'sm')}<div style="min-width:0"><div class="t">${esc(x.title)}</div><div class="s">${esc(x.version)} · ${esc(LOADER[x.loader] || x.loader)}</div></div></div>
-      <div class="foot"><span>${x.kind === 'pack' ? tr('app_pack') : tr('app_version')} · ${tr('app_mods_count')}: ${x.mods}</span>${x.active ? `<span class="badge ok">${tr('app_selected')}</span>` : ''}</div>
-    </div>`).join('');
-  content().innerHTML = `
-    <div class="panel hero">
-      <img class="gem" src="assets/crystal-b.png" alt="">
-      <div class="info">
-        <span class="badge ${S.running ? 'ok' : ''}" id="hstate">${S.running ? tr('running') : tr('ready')}</span>
-        <h2>${esc(currentTitle())}</h2>
-        <div class="sub">${esc(currentSub())}</div>
-      </div>
-      <div class="play">
-        <button class="btn primary play-btn" data-act="play" ${busy || !S.st.version ? 'disabled' : ''}>${ICON.play}<span>${tr('app_play')}</span></button>
-        <div class="progress ${S.status && S.status.pct == null ? 'ind' : ''}" id="prog" style="display:${S.status ? 'block' : 'none'}"><i style="width:${S.status && S.status.pct != null ? Math.round(S.status.pct * 100) : 0}%"></i></div>
-        <div class="status" id="stxt">${S.status ? esc(S.status.text) : ''}</div>
-      </div>
-    </div>
-    <div class="section-h"><h3>${tr('app_your_installs')}</h3><button class="btn small" data-nav="newinstall">${ICON.plus}<span>${tr('app_new_install')}</span></button></div>
-    <div class="grid">${cards || `<div class="empty" style="grid-column:1/-1">${tr('app_no_installs')}</div>`}
-      <button class="newcard" data-nav="packs"><span>${tr('app_pack_from_catalog')}</span></button></div>
-    <p class="muted" style="margin-top:14px;font-size:12px">${a ? tr('app_game_folder') + ': ' + esc(a.kind === 'pack' ? tr('app_pack_lc') : tr('app_version_lc')) : ''}</p>`;
-}
 function updateProgressDom() {
   const p = $('#prog'); if (!p) return;
-  const st = S.status;
+  const st = S.status || Object.values(S.pack.busy)[0];
   p.style.display = st ? 'block' : 'none';
   p.classList.toggle('ind', !!st && st.pct == null);
   const i = p.querySelector('i'); if (i) i.style.width = st && st.pct != null ? Math.round(st.pct * 100) + '%' : '0%';
   const t = $('#stxt'); if (t) t.textContent = st ? st.text : '';
-  const b = $('#hstate'); if (b) { b.textContent = S.running ? tr('running') : tr('ready'); b.classList.toggle('ok', S.running); }
-  const pb = document.querySelector('[data-act="play"]'); if (pb) pb.disabled = S.running || S.busyPlay || !S.st.version;
+  const b = $('#hstate'); if (b) b.textContent = launchState();
+  const pb = document.querySelector('[data-act="play"]'); if (pb) pb.disabled = S.running || S.busyPlay || !!Object.keys(S.pack.busy).length || !S.st.version;
 }
 
 /* ---------- версии ---------- */
@@ -232,7 +209,7 @@ function renderVersions() {
   const v = S.vers;
   content().innerHTML = `
     <div class="toolbar">
-      <div class="chips" role="group" aria-label="${tr('app_loader_aria')}">${LOADERS.map((l) => `<button class="chip ${S.st.loader === l ? 'on' : ''}" data-loader="${l}">${LOADER[l]}</button>`).join('')}</div>
+      <div class="chips" role="group" aria-label="${tr('app_loader_aria')}">${LOADERS.map((l) => `<button class="chip ${v.loader === l ? 'on' : ''}" data-loader="${l}">${LOADER[l]}</button>`).join('')}</div>
       <span style="flex:1"></span>
       <input class="input" style="max-width:240px" placeholder="${tr('app_search_version')}" value="${esc(v.q)}" data-in="vq">
     </div>
@@ -242,15 +219,15 @@ function renderVersions() {
 function versionRows() {
   const v = S.vers;
   if (v.loading) return `<div class="empty">${tr('app_loading_versions')}</div>`;
-  if (v.error) return `<div class="empty err">${esc(v.error)}</div>`;
+  if (v.error) return `<div class="empty err">${esc(v.error)} <button class="btn" data-act="vers-retry">${tr('app_retry')}</button></div>`;
   if (!v.list) return `<div class="empty">${tr('app_no_data')}</div>`;
   const q = v.q.trim().toLowerCase();
-  const rows = v.list.filter((x) => !q || x.id.toLowerCase().includes(q)).slice(0, 120);
+  const rows = v.list.filter((x) => x.type === 'release' && (v.loader !== 'magma' || x.magmaJava) && (!q || x.id.toLowerCase().includes(q))).slice(0, 120);
   if (!rows.length) return `<div class="empty">${tr('app_nothing_found')}</div>`;
   return rows.map((x) => {
-    const on = S.st.version === x.id;
+    const on = v.loader === S.st.loader && S.st.version === x.id && !S.st.selectedInstall && !S.st.selectedModpack;
     return `<div class="vrow ${on ? 'on' : ''}">
-      <div><b>${esc(x.id)}</b> <span class="muted" style="font-size:12px;margin-left:8px">${esc((x.releaseTime || '').slice(0, 10))}</span></div>
+      <div><b>${esc(x.id)}</b> ${v.loader === 'magma' ? `<span class="tag">Java ${x.magmaJava}</span>` : ''} <span class="muted" style="font-size:12px;margin-left:8px">${esc((x.releaseTime || '').slice(0, 10))}</span></div>
       <button class="btn small ${on ? '' : 'primary'}" data-pickver="${esc(x.id)}" ${on ? 'disabled' : ''}>${on ? tr('app_pick') : tr('app_pick_btn')}</button>
     </div>`;
   }).join('');
@@ -262,6 +239,8 @@ async function loadVersions() {
   S.vers.loading = false;
   if (r && r.versions) { S.vers.list = r.versions; S.vers.latest = r.latest; }
   else { S.vers.error = tr('app_versions_load_fail'); }
+  if (S.view === 'newinstall') { niSync(); renderNewInstall(); }
+  if (INST().edit) { ieSync(); paintInstEdit(); }
   if (S.view === 'versions') { const l = $('#vlist'); if (l) l.innerHTML = versionRows(); }
 }
 
@@ -274,8 +253,8 @@ function renderPacks() {
   let body = '';
   if (p.tab === 'find') {
     body = `<div class="toolbar">
-        <div class="chips" role="group">${srcChips()}</div>
-        <span class="muted" style="font-size:12px">${tr('pk_shown_for')} ${esc(S.st.version || tr('app_version_lc'))} · ${esc(LOADER[S.st.loader] || '')}</span>
+        <label class="compat"><input type="checkbox" data-compat ${p.onlyMc ? 'checked' : ''} ${!S.st.version ? 'disabled' : ''}>
+          ${tr('pk_shown_for')} ${esc(S.st.version || '—')} ${S.st.loader !== 'vanilla' ? esc(LOADER[S.st.loader]) : ''}</label>
         <span style="flex:1"></span>
         <input class="input" style="max-width:300px" placeholder="${tr('pk_search')}" value="${esc(p.q)}" data-in="pq">
       </div>
@@ -291,7 +270,7 @@ function srcChips() {
 function packResults() {
   const p = S.pack;
   if (p.loading) return `<div class="empty">${tr('pk_searching')}</div>`;
-  if (p.error) return `<div class="empty err">${esc(p.error)}</div>`;
+  if (p.error) return `<div class="empty err">${esc(p.error)} <button class="btn" data-ptab="find">${tr('app_retry')}</button></div>`;
   if (!p.items.length) return `<div class="empty">${tr('app_nothing_found')}</div>`;
   return p.items.map((x) => {
     const b = p.busy[x.slug];
@@ -301,7 +280,7 @@ function packResults() {
       <div style="min-width:0">
         <div style="font-weight:600">${esc(x.title)} <span class="muted" style="font-weight:400;font-size:12px">${esc(x.author || '')}</span></div>
         <div class="d">${esc(x.description || '')}</div>
-        <div class="m"><span class="tag">${tr('app_downloads', fmtNum(x.downloads))}</span>${(x.mc ? `<span class="tag">${esc(x.mc)}</span>` : '')}</div>
+        <div class="m"><span class="tag">${tr('app_downloads', fmtNum(x.downloads))}</span>${(x.loaders || []).map(l => `<span class="tag">${esc(LOADER[l] || l)}</span>`).join('')}</div>
       </div>
       <div class="a">
         ${b ? `<span class="muted" style="font-size:12px">${esc(b.text || tr('app_installing'))}</span><div class="bar"><i style="width:${Math.round((b.pct || 0) * 100)}%"></i></div>`
@@ -309,29 +288,12 @@ function packResults() {
       </div></div>`;
   }).join('') + pagerHtml('packs', p.page, p.pages);
 }
-function packMine() {
-  const packs = S.installs.filter((i) => i.kind === 'pack');
-  if (!packs.length) return `<div class="empty">${tr('pk_none_yet')}</div>`;
-  return packs.map((x) => {
-    const busy = S.pack.busy[x.slug];
-    return `<div class="proj">
-      ${ico(x)}
-      <div style="min-width:0"><div style="font-weight:600">${esc(x.title)}</div>
-        <div class="d">${esc(x.version)} · ${esc(LOADER[x.loader] || x.loader)} · ${tr('app_mods_count')}: ${x.mods}</div></div>
-      <div class="a" style="flex-direction:row;align-items:center">
-        ${x.active ? `<span class="badge ok">${tr('app_selected')}</span>` : `<button class="btn small" data-select-install="${esc(x.key)}">${tr('app_pick_btn')}</button>`}
-        <button class="btn small" data-act="editpack" data-key="${esc(x.key)}">${tr('app_edit')}</button>
-        <button class="btn icon" data-act="packfolder" data-slug="${esc(x.slug)}" title="${tr('pk_folder')}">${ICON.folder}</button>
-        <button class="btn icon" data-act="packupd" data-slug="${esc(x.slug)}" title="${tr('pk_check_updates')}">${ICON.refresh}</button>
-        <button class="btn icon danger" data-act="packdel" data-slug="${esc(x.slug)}" title="${S.pack.confirm === x.slug ? tr('pk_confirm_delete') : tr('pk_delete')}">${S.pack.confirm === x.slug ? '✓' : ICON.trash}</button>
-      </div></div>${busy ? `<div class="muted" style="font-size:12px;margin:-4px 0 8px 12px">${esc(busy.text)}</div>` : ''}`;
-  }).join('');
-}
+function packMine() { return libraryRows(true); }
 async function searchPacks(page = 1) {
   const p = S.pack; const seq = ++p.seq;
   p.loading = true; p.error = null; p.items = [];
   if (p.tab === 'find') { const el = $('#presults'); if (el) el.innerHTML = packResults(); }
-  const r = await safe(api.modrinth.search({ kind: 'modpack', query: p.q, source: p.source, page }));
+  const r = await safe(api.modrinth.search({ kind: 'modpack', query: p.q, source: p.source, allVersions: !p.onlyMc, page }));
   if (seq !== p.seq) return;
   p.loading = false;
   if (r && Array.isArray(r.items)) { p.items = r.items; p.page = r.page; p.pages = r.pages; p.total = r.total; }
@@ -344,7 +306,6 @@ async function loadMinePacks() { await reloadInstalls(); const el = $('#pmine');
 function renderMods() {
   const m = S.mods;
   const kindName = { mod: tr('nav_mods'), resource: tr('nav_resourcepacks'), resourcepack: tr('nav_resourcepacks'), shader: tr('nav_shaders') }[S.mods.kind];
-  const a = activeInstall();
   const ph = { mod: tr('mod_search_mod'), resourcepack: tr('mod_search_res'), shader: tr('mod_search_shader') }[S.mods.kind];
   content().innerHTML = `
     <div class="split">
@@ -353,7 +314,7 @@ function renderMods() {
           <div class="kicker">${tr('mod_install_kicker')}</div>
           <div style="margin-top:8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(currentTitle())}</div>
           <div class="muted" style="font-size:12px">${esc(currentSub())}</div>
-          <div class="muted" style="font-size:11px;margin-top:6px">${a && a.kind === 'pack' ? tr('mod_change_in_pack') : tr('mod_pick_pack')}</div>
+          <div class="muted" style="font-size:11px;margin-top:6px"><button class="btn small" data-nav="home">${tr('lib_switch')}</button></div>
         </div>
         <div class="panel pad" style="flex:1;min-height:0;display:flex;flex-direction:column">
           <div class="kicker" id="instHead">${kindName} · ${tr('mod_installed_word')}</div>
@@ -404,6 +365,7 @@ function resultRows() {
 }
 async function loadInstalled() {
   const m = S.mods; m.installedLoading = true;
+  const request = m.installRequest = (m.installRequest || 0) + 1;
   if (['mods', 'resourcepacks', 'shaders'].includes(S.view)) { const el = $('#installed'); if (el) el.innerHTML = installedRows(); }
   let list;
   if (S.mods.kind === 'mod') {
@@ -414,6 +376,7 @@ async function loadInstalled() {
     list = Object.entries(dict && typeof dict === 'object' ? dict : {}).filter(([, p]) => p.kind === S.mods.kind)
       .map(([id, p]) => ({ id, title: p.title || p.file, file: p.file, icon: p.icon, enabled: true }));
   }
+  if (m.installRequest !== request) return;
   m.installed = list; m.installedLoading = false;
   const el = $('#installed'); if (el) el.innerHTML = installedRows();
   const hd = $('#instHead'); if (hd) hd.textContent = `${{ mod: tr('nav_mods'), resourcepack: tr('nav_resourcepacks'), shader: tr('nav_shaders') }[S.mods.kind]} · ${tr('mod_installed_word')}: ${list.length}`;
@@ -719,7 +682,7 @@ function renderAbout() {
 /* ---------- Кристаллики: валюта, магазин, кейсы, палитра ---------- */
 const COIN = '<img class="coin-ico" src="assets/coin.png" alt="">';
 const PALETTE_VARS = ['--blue', '--blue-2', '--accent-strong', '--grad-a', '--glow', '--sky-a', '--sky-b', '--sky-c'];
-const ctabs = () => [['shop', tr('crys_shop')], ['cases', tr('crys_cases')], ['items', tr('crys_items')]];
+const ctabs = () => [['shop', tr('crys_shop')], ['items', tr('crys_items')]];
 const themeById = (id) => (S.coins && S.coins.themes.find((t) => t.id === id)) || null;
 const playPct = (c) => Math.min(100, Math.round((100 * c.playSec) / c.playTarget));
 const playText = (c) => {
@@ -757,8 +720,6 @@ async function loadCoins() {
 async function dailyOnOpen() {
   const r = await safe(api.coins.daily());
   if (r && r.ok) toast(tr('crys_daily_toast', r.data.amount));
-  const f = await safe(api.coins.rollFree());
-  if (f && f.ok && f.data.won) toast(tr('crys_free_case'));
   await loadCoins();
   if (S.view === 'crystals') renderCrystals();
 }
@@ -1029,27 +990,25 @@ function onEvent(ev) {
     if (S.view === 'home') renderHome();
   }
   if (ev.type === 'pack' && ev.slug) {
-    if (ev.done) { delete S.pack.busy[ev.slug]; if (ev.error) toast(ev.error, true); }
-    else S.pack.busy[ev.slug] = { text: ev.text, pct: ev.pct };
-    if (S.view === 'packs') { const el = S.pack.tab === 'find' ? $('#presults') : $('#pmine'); if (el) el.innerHTML = S.pack.tab === 'find' ? packResults() : packMine(); }
+    if (!ev.done && S.pack.busy[ev.slug]) {
+      S.pack.busy[ev.slug] = { text: ev.text, pct: ev.pct };
+      refreshPackUi();
+    }
   }
 }
 
 /* ---------- действия ---------- */
-async function selectInstall(key) {
-  const r = await safe(api.installs.select(key));
-  if (r && r.error) return toast(r.error, true);
-  S.st = r; await reloadInstalls(); await loadHead(); shell(); setNav(); go(S.view);
-}
-async function installPack(slug) {
-  const x = S.pack.items.find((i) => i.slug === slug); if (!x) return;
-  S.pack.busy[slug] = { text: tr('pk_starting'), pct: null };
-  if (S.view === 'packs') { const el = $('#presults'); if (el) el.innerHTML = packResults(); }
-  const r = await safe(api.packs.install({ id: x.id, slug: x.slug, title: x.title, icon: x.icon, source: S.pack.source }));
-  if (r && r.warning) toast(r.warning, true);
-  delete S.pack.busy[slug];
-  if (r && r.ok) { S.st = r.settings; toast(tr('pk_installed_selected', r.info.title)); await reloadState(); shell(); go(S.view); }
-  else toast(fail(r, tr('pk_install_fail')), true);
+async function selectInstall(key, destination = 'home') {
+  if (S.selecting || S.busyPlay || S.running || Object.keys(S.pack.busy).length) return toast(tr('lib_close'), true);
+  S.selecting = true;
+  try {
+    const r = await safe(api.installs.select(key));
+    if (!r || r.error) return toast(fail(r, tr('im_open_fail')), true);
+    S.st = r;
+    await reloadInstalls();
+    go(destination);
+    content().scrollTop = 0;
+  } finally { S.selecting = false; }
 }
 async function installMod(id) {
   const x = S.mods.items.find((i) => i.id === id); if (!x) return;
@@ -1065,6 +1024,8 @@ document.addEventListener('click', async (e) => {
   try {
   const t = e.target;
   if (await handleInstallClick(e)) return;
+  if (libraryClick(t)) return;
+  if (t.matches('[data-compat]')) { S.pack.onlyMc = t.checked; searchPacks(); return; }
   const nav = t.closest('[data-nav]');
   if (nav) { go(nav.dataset.nav); return; }
   if (t.closest('[data-act="upd-install"]')) { return installUpdate(); }
@@ -1073,16 +1034,13 @@ document.addEventListener('click', async (e) => {
   const sel = t.closest('[data-select-install]');
   if (sel) { await selectInstall(sel.dataset.selectInstall); return; }
   const lo = t.closest('[data-loader]');
-  if (lo) {
-    const r = await safe(api.state.set({ loader: lo.dataset.loader, selectedModpack: null }));
-    if (r && r.error) return toast(r.error, true);
-    S.st = r; await reloadInstalls(); shell(); go('versions'); return;
-  }
+  if ((lo || t.closest('[data-pickver]')) && (S.running || S.busyPlay || Object.keys(S.pack.busy).length)) return toast(tr('lib_close'), true);
+  if (lo) { S.vers.loader = lo.dataset.loader; renderVersions(); return; }
   const pv = t.closest('[data-pickver]');
   if (pv) {
-    const r = await safe(api.state.set({ version: pv.dataset.pickver, selectedModpack: null }));
-    if (r && r.error) return toast(r.error, true);
-    S.st = r; await reloadInstalls(); await loadHead(); shell(); go('versions'); toast(tr('ver_selected', pv.dataset.pickver)); return;
+    resetLibrary();
+    await selectInstall('ver:' + pv.dataset.pickver + '|' + S.vers.loader);
+    return;
   }
   const pgBtn = t.closest('[data-pg]');
   if (pgBtn) {
@@ -1126,7 +1084,7 @@ document.addEventListener('click', async (e) => {
     const enabled = tg.checked;
     const r = await safe(api.modrinth.setEnabled({ id: tg.dataset.toggle, enabled }));
     if (!(r && r.ok)) { toast(fail(r, tr('mod_toggle_fail')), true); tg.checked = !enabled; }
-    else { const m = S.mods.installed.find((x) => x.id === tg.dataset.toggle); if (m) m.enabled = enabled; const el = $('#installed'); if (el) el.innerHTML = installedRows(); }
+    else { await reloadInstalls(); const m = S.mods.installed.find((x) => x.id === tg.dataset.toggle); if (m) m.enabled = enabled; const el = $('#installed'); if (el) el.innerHTML = installedRows(); }
     return;
   }
   const a = t.closest('[data-act]');
@@ -1134,37 +1092,15 @@ document.addEventListener('click', async (e) => {
   const act = a.dataset.act;
   if (await crysAct(act, a)) return;
   if (act === 'play') {
+    if (S.selecting || S.busyPlay || S.running || Object.keys(S.pack.busy).length) return;
     S.busyPlay = true; renderHome();
     const r = await safe(api.play());
     S.busyPlay = false;
-    if (!(r && r.ok)) { S.status = null; toast(fail(r, tr('play_fail')), true); renderHome(); }
+    if (!(r && r.ok)) { S.status = null; toast(fail(r, tr('play_fail')), true); if (S.view === 'home') renderHome(); }
     return;
   }
-  if (act === 'packinstall') return installPack(a.dataset.idx);
-  if (act === 'editpack') { await selectInstall(a.dataset.key); S.view = 'mods'; go('mods'); return; }
-  if (act === 'packfolder') { await safe(api.packs.openFolder(a.dataset.slug)); return; }
-  if (act === 'packupd') {
-    const slug = a.dataset.slug; const x = S.installs.find((i) => i.kind === 'pack' && i.key === 'pack:' + slug);
-    const meta = x || {};
-    const r = await safe(api.packs.checkUpdate({ id: meta.id || '', slug }));
-    if (!(r && r.ok)) return toast(fail(r, tr('pk_check_fail')), true);
-    if (!r.available) return toast(tr('pk_latest'));
-    S.pack.busy[slug] = { text: tr('pk_updating'), pct: null }; renderPacks();
-    const u = await safe(api.packs.update({ id: meta.id || '', slug, title: meta.title, icon: meta.icon, source: 'modrinth' }));
-    delete S.pack.busy[slug];
-    if (u && u.ok) { S.st = u.settings; toast(tr('pk_updated')); await reloadState(); shell(); go('packs'); }
-    else toast(fail(u, tr('pk_update_fail')), true);
-    return;
-  }
-  if (act === 'packdel') {
-    const slug = a.dataset.slug;
-    if (S.pack.confirm !== slug) { S.pack.confirm = slug; renderPacks(); setTimeout(() => { if (S.pack.confirm === slug) { S.pack.confirm = null; if (S.view === 'packs') renderPacks(); } }, 3500); return; }
-    S.pack.confirm = null;
-    const r = await safe(api.packs.remove(slug));
-    if (r && r.ok) { S.st = r.settings; toast(tr('pk_deleted')); await reloadState(); shell(); go('packs'); }
-    else toast(fail(r, tr('pk_delete_fail')), true);
-    return;
-  }
+  if (act === 'packinstall') return changePack(S.pack.items.find(x => x.slug === a.dataset.idx), false);
+  if (act === 'packupd') return changePack(S.installs.find(x => x.slug === a.dataset.slug), true);
   if (act === 'minstall') return installMod(a.dataset.id);
   if (act === 'rmmod') {
     const id = a.dataset.id;
@@ -1283,7 +1219,7 @@ async function boot() {
   }
 }
 window.addEventListener('pywebviewready', boot);
-if (window.pywebview && window.pywebview.api) boot();
+if (window.pywebview && window.pywebview.api) window.addEventListener('DOMContentLoaded', boot);
 // запасной старт, если событие потерялось (бывает в onefile)
 setTimeout(() => { if (!booted && window.pywebview && window.pywebview.api) boot(); }, 2000);
 setTimeout(() => {

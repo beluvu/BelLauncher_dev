@@ -4,7 +4,7 @@ import re
 
 from . import custom_installs, instance, modrinth, paths, settings
 
-LOADERS = ('vanilla', 'fabric', 'forge', 'neoforge', 'quilt')
+LOADERS = ('vanilla', 'fabric', 'magma', 'forge', 'neoforge', 'quilt')
 
 
 def _mod_count(d):
@@ -21,10 +21,11 @@ def list_installs(s):
     for rec in custom_installs.list_items():
         out.append({'key': 'inst:' + rec['id'], 'kind': 'custom', 'id': rec['id'], 'title': rec['name'], 'icon': None,
                     'version': rec['version'], 'loader': rec['loader'], 'folder': rec['folder'],
-                    'mods': _mod_count(custom_installs.dir_of(rec)), 'active': cur_custom == rec['id']})
+                    'ramGb': rec.get('ramGb'), 'mods': _mod_count(custom_installs.dir_of(rec)), 'active': cur_custom == rec['id']})
     for p in modrinth.list_packs(paths.instances_root()):
         out.append({'key': 'pack:' + p['slug'], 'kind': 'pack', 'id': p.get('id'), 'slug': p['slug'],
                     'title': p['title'], 'icon': p.get('icon'),
+                    'versionName': p.get('versionName'), 'versionId': p.get('versionId'),
                     'version': p.get('mc'), 'loader': p.get('loader'), 'mods': p.get('modCount', 0),
                     'active': bool(cur and cur.get('slug') == p['slug'])})
     have_version_active = False
@@ -65,5 +66,7 @@ def select(key):
                                 'version': meta['mc'], 'loader': meta['loader'], 'selectedInstall': None})
     if key.startswith('ver:'):
         ver, loader = key[len('ver:'):].split('|', 1)
-        return settings.update({'selectedModpack': None, 'version': ver, 'loader': loader, 'selectedInstall': None})
+        state = settings.update({'selectedModpack': None, 'version': ver, 'loader': loader, 'selectedInstall': None})
+        instance.dir_for(state)  # запись версии останется в библиотеке даже до первого запуска
+        return state
     raise ValueError('Неизвестная установка')
