@@ -33,11 +33,11 @@ def script(data_dir, app_dir, pid, remove_games):
         'if errorlevel 1 goto remove\r\n',
         'set /a waited+=1\r\n',
         'if %waited% GEQ 30 goto kill\r\n',
-        'timeout /t 1 /nobreak >nul\r\n',
+        'ping -n 2 127.0.0.1 >nul\r\n',
         'goto wait\r\n',
         ':kill\r\n',
         f'taskkill /PID {int(pid)} /F >nul 2>nul\r\n',
-        'timeout /t 2 /nobreak >nul\r\n',
+        'ping -n 3 127.0.0.1 >nul\r\n',
         ':remove\r\n',
     ]
     for name in items:
@@ -58,7 +58,7 @@ def script(data_dir, app_dir, pid, remove_games):
         lines.append(f'if exist "{app_dir}" (\r\n')
         lines.append('  set /a tries+=1\r\n')
         lines.append('  if %tries% GEQ 60 goto done\r\n')
-        lines.append('  timeout /t 1 /nobreak >nul & goto app\r\n')
+        lines.append('  ping -n 2 127.0.0.1 >nul & goto app\r\n')
         lines.append(')\r\n')
     lines.append(':done\r\n')
     lines.append('del "%~f0"\r\n')
@@ -76,5 +76,7 @@ def start(remove_games, data_dir=None, app_dir=None):
     bat = os.path.join(bat_dir, 'uninstall.bat')
     with open(bat, 'w', encoding='utf-8', newline='') as f:
         f.write(script(data_dir, app_dir, os.getpid(), remove_games))
-    subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000 | 0x00000008, close_fds=True)
+    import subprocess
+    subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000 if sys.platform == 'win32' else 0,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
     return bat

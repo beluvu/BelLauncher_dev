@@ -118,6 +118,16 @@ def find_root(folder):
     raise UpdateError('В обновлении нет ' + EXE_NAME)
 
 
+CREATE_NO_WINDOW = 0x08000000
+
+
+def spawn_hidden(cmd):
+    """Запускает скрипт без окна консоли. DETACHED_PROCESS здесь не нужен: вместе с ним cmd открывал окно."""
+    return subprocess.Popen(cmd, creationflags=CREATE_NO_WINDOW if sys.platform == 'win32' else 0,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            close_fds=True)
+
+
 def app_dir():
     """Папка установленного лаунчера (там, где лежит exe). Вне собранной версии не работает."""
     if not getattr(sys, 'frozen', False):
@@ -138,11 +148,11 @@ def swap_script(new_root, container, app, pid, exe_name=EXE_NAME):
         'if errorlevel 1 goto swap\r\n'
         'set /a waited+=1\r\n'
         'if %waited% GEQ 30 goto kill\r\n'
-        'timeout /t 1 /nobreak >nul\r\n'
+        'ping -n 2 127.0.0.1 >nul\r\n'
         'goto wait\r\n'
         ':kill\r\n'
         f'taskkill /PID {int(pid)} /F >nul 2>nul\r\n'
-        'timeout /t 2 /nobreak >nul\r\n'
+        'ping -n 3 127.0.0.1 >nul\r\n'
         ':swap\r\n'
         f'if exist "{old}" rmdir /S /Q "{old}" >nul 2>nul\r\n'
         'set /a tries=0\r\n'
@@ -151,7 +161,7 @@ def swap_script(new_root, container, app, pid, exe_name=EXE_NAME):
         'if errorlevel 1 (\r\n'
         '  set /a tries+=1\r\n'
         '  if %tries% GEQ 60 goto fail\r\n'
-        '  timeout /t 1 /nobreak >nul & goto move1\r\n'
+        '  ping -n 2 127.0.0.1 >nul & goto move1\r\n'
         ')\r\n'
         f'move /Y "{new_root}" "{app}" >nul 2>nul\r\n'
         'if errorlevel 1 (\r\n'
@@ -195,7 +205,7 @@ def stage_and_apply(zip_path):
     bat = os.path.join(bat_dir, 'apply_update.bat')
     with open(bat, 'w', encoding='utf-8', newline='') as f:
         f.write(swap_script(new_root, container, app, os.getpid()))
-    subprocess.Popen(['cmd', '/c', bat], creationflags=0x08000000 | 0x00000008, close_fds=True)
+    spawn_hidden(['cmd', '/c', bat])
     return bat
 
 
