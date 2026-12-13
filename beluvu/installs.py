@@ -38,6 +38,8 @@ def list_installs(s):
         if n.startswith('modpack-') or not m:
             continue
         ver, loader = m.group(1), m.group(2)
+        if ver == 'None':
+            continue
         active = not cur and not cur_custom and ver == s.get('version') and loader == s.get('loader')
         have_version_active = have_version_active or active
         out.append({'key': f'ver:{ver}|{loader}', 'kind': 'version', 'title': f'Minecraft {ver}', 'icon': None,

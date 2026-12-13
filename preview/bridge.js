@@ -9,7 +9,14 @@ window.addEventListener('unhandledrejection', (e) => { try { window.__errs.push(
     if (!(window.pywebview && window.pywebview.api)) {
       await new Promise((res) => window.addEventListener('pywebviewready', res, { once: true }));
     }
-    return window.pywebview.api[name](...args);
+    const result = await window.pywebview.api[name](...args);
+    // В ранних сборках пустая версия сохранялась строкой и попадала в имя папки.
+    if (name === 'installs_list' && Array.isArray(result)) {
+      return result.filter(item => item.kind !== 'version' || (item.version && item.version !== 'None'));
+    }
+    const settings = name === 'state_set' ? result : result?.settings;
+    if (settings?.version === 'None') settings.version = null;
+    return result;
   };
   window.__beluvuEmit = (ev) => { for (const cb of listeners) { try { cb(ev); } catch (e) { console.error(e); } } };
   window.beluvu = {

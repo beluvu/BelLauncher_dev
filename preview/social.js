@@ -100,55 +100,21 @@ async function signInGoogle(link) {
   }
 }
 
-/* ---------- мессенджер: вкладка «Друзья» заменяет весь интерфейс лаунчера ---------- */
-const MI = n => ({
-  chat: ICON.chat, gear: ICON.settings, search: searchIcon,
-  person: SVG('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>'),
-  bell: SVG('<path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/>')
-})[n];
-function messengerOn() { return !!S.acc && !!S.social && S.view === 'friends'; }
-// настройки мессенджера (тема и размер окна) хранятся локально; без хранилища — по умолчанию
-function msgPref(key, def) { try { return localStorage.getItem('beluvu-msg-' + key) || def; } catch (e) { return def; } }
-function msgSetPref(key, val) { try { localStorage.setItem('beluvu-msg-' + key, val); } catch (e) { /* без хранилища — не страшно */ } }
+const friendSearchIcon = SVG('<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>');
 function messengerShell() {
-  const app = $('#app');
-  app.classList.add('msg-on');
-  const theme = msgPref('theme', document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  const compact = msgPref('size', 'full') === 'compact';
-  app.innerHTML = `
-    <div class="msg-app ${compact ? 'compact' : ''}" data-mtheme="${theme}">
-      <header class="msg-top pywebview-drag-region">
-        <button class="msg-home pywebview-no-drag" data-act="fr-back">← ${tr('nav_home')}</button><span class="msg-title">${tr('fr_title')}</span><span class="spacer"></span>
-        <button class="msg-ctl pywebview-no-drag" data-act="fr-theme" title="${tr('msg_theme')}">${theme === 'dark' ? '☀' : '☾'}</button>
-        <button class="msg-ctl pywebview-no-drag" data-act="fr-size" title="${compact ? tr('msg_full') : tr('msg_small')}">${compact ? '⤢' : '⤡'}</button>
-        <a class="tg-link pywebview-no-drag" data-act="fr-tg" href="#">${tr('tg_link')}</a>
-        <div class="win pywebview-no-drag">
-          <button data-win="min" title="${tr('win_min')}">${ICON.min}</button>
-          <button data-win="max" title="${tr('win_max')}">${ICON.max}</button>
-          <button data-win="close" class="x" title="${tr('win_close')}">${ICON.close}</button>
-        </div>
-      </header>
-      <div class="msg-body">
-        <nav class="msg-rail">
-
-          <button data-act="fr-rail" data-rail="chat" title="${tr('fr_general')}">${MI('chat')}</button>
-          <button data-act="fr-rail" data-rail="profile" title="${tr('fr_my_profile')}">${MI('person')}</button>
-          ${S.social ? `<button data-nav="news" title="${tr('nav_news')}">${MI('bell')}</button>` : ''}
-          <span class="spacer"></span>
-          <button data-nav="settings" title="${tr('nav_settings')}">${MI('gear')}</button>
-        </nav>
-        <aside class="msg-list">
-          <button class="fr-row msg-me" data-act="fr-rail" data-rail="profile"><span class="av">${esc(S.acc.nick[0])}</span><span>${esc(S.acc.nick)}<small>${tr('fr_my_profile')}</small></span></button>
-          <div class="msg-search">${MI('search')}<input class="input" id="frSearch" placeholder="${tr('fr_search')}" autocomplete="off" value="${esc(FR.q)}"></div>
-          <button class="fr-row chat-row" data-act="fr-general"><span class="av">#</span><span>${tr('fr_general')}</span></button>
-          <button class="fr-row helper-row" data-act="fr-helper"><span class="av">✨</span><span>${tr('fr_helper')}</span></button>
-          <div class="msg-sect">${tr('fr_players')} <span class="muted" id="frCount"></span></div>
-          <div class="fr-list" id="frList"></div>
-        </aside>
-        <section class="msg-convo" id="frConvo"><div id="frBody" class="fr-body"></div></section>
-      </div>
-    </div>`;
-  paintRail();
+  content().innerHTML = `<div class="friends-workspace">
+    <aside class="msg-list">
+      <button class="fr-row msg-me" data-act="fr-rail" data-rail="profile">
+        <span class="av">${esc(S.acc.nick[0])}</span>
+        <span><b>${esc(S.acc.nick)}</b><small>${tr('fr_my_profile')}</small></span>
+      </button>
+      <button class="fr-row chat-row" data-act="fr-general"><span class="av">#</span><span>${tr('fr_general')}</span></button>
+      <div class="msg-sect">${tr('fr_players')} <span class="muted" id="frCount"></span></div>
+      <label class="msg-search">${friendSearchIcon}<input class="input" type="search" id="frSearch" aria-label="${tr('fr_search')}" placeholder="${tr('fr_search')}" autocomplete="off" value="${esc(FR.q)}"></label>
+      <div class="fr-list" id="frList"></div>
+    </aside>
+    <section class="msg-convo" id="frConvo"><div id="frBody" class="fr-body"></div></section>
+  </div>`;
 }
 function paintRail() {
   document.querySelectorAll('[data-act="fr-rail"]').forEach((b) => b.classList.toggle('on', b.dataset.rail === FR.tab));
@@ -219,6 +185,8 @@ async function installHelper(raw) {
 /* ---------- вкладка ---------- */
 function renderFriends() {
   if (!S.acc) { content().innerHTML = registerBox(); return; }
+  messengerShell();
+  if (FR.tab === 'helper') FR.tab = 'chat';
   paintPlayers();
   paintTab();
 }
@@ -329,7 +297,7 @@ const tierName = () => ({ common: tr('tier_common'), rare: tr('tier_rare'), epic
 const money = (n) => Number(n || 0).toLocaleString(locale()) + ' ' + tr('crys_short_cr');
 function nftArt(g) {
   return `<div class="nft-art"><img class="nft-bg" src="assets/nft/${esc(g.bg)}.png" alt="" data-hide-err>`
-    + `<img class="nft-fig" src="assets/nft/fig/${esc(g.family)}-v${Number(g.variant) || 1}.png" alt="" data-hide-err></div>`;
+    + `<img class="nft-fig" decoding="async" src="assets/nft/fig/${esc(g.family)}-v${Number(g.variant) || 1}.png" alt="" data-hide-err></div>`;
 }
 function giftHtml(g) {
   return `<button class="gift-tile gift-btn" data-act="fr-nft" data-id="${Number(g.id)}"><div class="gift-img">${nftArt(g)}</div>`
@@ -620,21 +588,6 @@ document.addEventListener('click', async (e) => {
     const r = await api.social.profileSet(bio, show);
     if (!r || !r.ok) { const err = $('#frErr'); if (err) err.textContent = frErr(r); return; }
     toast(tr('fr_profile_saved'));
-    return;
-  }
-  if (act === 'fr-back') { return go('home'); }
-  if (act === 'fr-theme') {
-    const root = document.querySelector('.msg-app'); if (!root) return;
-    const next = root.dataset.mtheme === 'dark' ? 'light' : 'dark';
-    root.dataset.mtheme = next; msgSetPref('theme', next);
-    a.textContent = next === 'dark' ? '☀' : '☾';
-    return;
-  }
-  if (act === 'fr-size') {
-    const root = document.querySelector('.msg-app'); if (!root) return;
-    const on = !root.classList.contains('compact');
-    root.classList.toggle('compact', on); msgSetPref('size', on ? 'compact' : 'full');
-    a.textContent = on ? '⤢' : '⤡'; a.title = on ? tr('msg_full') : tr('msg_small');
     return;
   }
   if (act === 'fr-helper') { FR.tab = 'helper'; FR.peer = null; FR.viewNick = null; paintPlayers(); paintTab(); return loadHelper(); }

@@ -8,6 +8,11 @@ from beluvu.launch import build_command, gc_flags  # noqa: E402
 
 
 class LaunchFlagsTest(unittest.TestCase):
+    def test_java_25_overlay_is_skipped_for_older_runtimes(self):
+        from beluvu.launch import agent_args
+        for major in (8, 17, 21):
+            self.assertEqual(agent_args({'friendsOverlay': True}, major), [])
+
     def test_heap_is_preallocated_to_same_size(self):
         cmd = build_command({'mainClass': 'M', 'arguments': {'jvm': [], 'game': []}}, 'java', {}, 8, [])
         self.assertIn('-Xmx8G', cmd)

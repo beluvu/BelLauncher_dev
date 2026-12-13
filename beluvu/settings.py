@@ -43,6 +43,8 @@ def get():
         s = _read_raw()
         d = _defaults()
         out = {**d, **s}
+        if out.get('version') == 'None':
+            out['version'] = None
         out['skin'] = {**d['skin'], **(s.get('skin') or {})}
         if not isinstance(out.get('uploads'), list):
             out['uploads'] = []
@@ -63,7 +65,7 @@ def update(patch):
             s['nick'] = str(patch['nick'])
         if 'version' in patch:
             v = patch['version']
-            if not isinstance(v, str) or not re.match(r'^[A-Za-z0-9._\- ]{1,40}$', v):
+            if not isinstance(v, str) or v == 'None' or not re.match(r'^[A-Za-z0-9._\- ]{1,40}$', v):
                 raise ValueError('Некорректная версия')
             s['version'] = v
         if 'loader' in patch:

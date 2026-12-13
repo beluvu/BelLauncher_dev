@@ -1,6 +1,5 @@
 """Beluvu Launcher — точка входа. Окно на системном WebView2."""
 import ctypes
-import importlib.util
 import os
 import sys
 import threading
@@ -142,8 +141,9 @@ def main():
         _log('main: window created')
         _attach_probe(window)
         # BELUVU_DEBUG=1 — открыть DevTools (ошибки JavaScript видны в консоли)
-        # Для Qt нужны и PyQt6, и адаптер qtpy. Компактная Windows-сборка использует WebView2.
-        gui = 'qt' if importlib.util.find_spec('qtpy') and importlib.util.find_spec('PyQt6') else 'edgechromium'
+        # На Windows QtWebEngine не инициализирует мост с CSP лаунчера.
+        # WebView2 сохраняет ограничения script-src и работает в обеих сборках.
+        gui = 'edgechromium' if sys.platform == 'win32' else 'qt'
         _log('gui=' + gui)
         webview.start(gui=gui, debug=os.environ.get('BELUVU_DEBUG') == '1')
     except Exception as e:

@@ -3,13 +3,13 @@ name: Release launcher
 on:
   push:
     tags: ['v*']
-    branches: ['release/v1.3.0']
+    branches: ['release/v*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Тег релиза, например v1.3.0'
+        description: 'Тег релиза, например v1.3.1'
         required: true
-        default: 'v1.3.0'
+        default: 'v1.3.1'
 
 permissions:
   contents: write
@@ -32,7 +32,18 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Tests
-        run: python -m unittest test.test_library test.test_custom_installs test.test_modrinth_paging test.test_launch_flags test.test_offline.TestInstalls test.test_offline.TestPackUpdateId test.test_offline.TestRules test.test_offline.TestSettings test.test_offline.TestVersionChain test.test_offline.TestLibraries test.test_offline.TestModsFiles test.test_offline.TestJava test.test_offline.TestSkins test.test_offline.TestIcons test.test_offline.TestPlayEndToEnd test.test_social test.test_magma test.test_google_auth test.test_account_key test.test_update test.test_update_script test.test_shortcut test.test_install_token test.test_uninstall test.test_presence
+        run: python -m unittest test.test_library test.test_custom_installs test.test_modrinth_paging test.test_launch_flags test.test_offline.TestInstalls test.test_offline.TestPackUpdateId test.test_offline.TestRules test.test_offline.TestSettings test.test_offline.TestVersionChain test.test_offline.TestLibraries test.test_offline.TestModsFiles test.test_offline.TestJava test.test_offline.TestSkins test.test_offline.TestIcons test.test_offline.TestPlayEndToEnd test.test_social test.test_magma test.test_google_auth test.test_account_key test.test_update test.test_update_script test.test_shortcut test.test_install_token test.test_uninstall test.test_presence test.test_network
+
+      - name: Resolve release tag
+        id: version
+        shell: pwsh
+        env:
+          REQUESTED_TAG: ${{ inputs.version || github.ref_name }}
+        run: |
+          $tag = $env:REQUESTED_TAG -replace '^release/', ''
+          $version = python -c "from beluvu.config import APP_VERSION; print(APP_VERSION)"
+          if ($tag -ne "v$version") { throw "Release tag $tag does not match app version $version" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Build folder (onedir)
         run: >
@@ -40,7 +51,7 @@ jobs:
           --name "BeluvuLauncher" --icon "assets\icon.ico"
           --add-data "web;web" --add-data "agent;agent"
           --exclude-module tkinter --exclude-module unittest --exclude-module pydoc
-          --collect-all webview --collect-all PyQt6 main.py
+          --collect-all webview --exclude-module PyQt6 --exclude-module qtpy main.py
 
       - name: Zip for updates
         shell: pwsh
@@ -81,13 +92,12 @@ jobs:
             dist/MagmaCore-0.20.1-magma.2.zip
           target_commitish: ${{ github.sha }}
           fail_on_unmatched_files: true
-          tag_name: ${{ inputs.version || (github.ref == 'refs/heads/release/v1.3.0' && 'v1.3.0') || github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
           body: |
-            Обновлены главная, библиотека сборок и вкладка «Друзья».
-            Magma Core 0.20.1-magma.2 включён в лаунчер. Для 22 релизов Minecraft от 1.20.2 до 26.3 подготовлены профили и проверены зависимости. Запуск с конкретными модами не гарантирован.
-            Для регистрации и привязки профилей через Google требуется включённый провайдер Google в Supabase. Доступ со старым локальным ключом сохранён.
+            Вкладка «Друзья» использует общую навигацию и тему лаунчера. Обновлены чат, профили и отображение NFT.
+            На главной и на экране входа новый фон. Исправлены белый экран на Windows, повторные загрузки файлов Minecraft и запуск версий на Java 17/21.
 
             Установщик: BeluvuLauncherSetup.exe. Для автообновления лаунчера нужен zip.
-            Ссылка для обновления (zip): https://github.com/${{ github.repository }}/releases/download/${{ inputs.version || (github.ref == 'refs/heads/release/v1.3.0' && 'v1.3.0') || github.ref_name }}/BeluvuLauncher.zip
+            Ссылка для обновления (zip): https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}/BeluvuLauncher.zip
             sha256 (zip): ${{ steps.sum.outputs.sha256 }}
             size (zip): ${{ steps.sum.outputs.size }}

@@ -118,8 +118,6 @@ async function installUpdate() {
 }
 
 function shell() {
-  if (messengerOn()) return messengerShell();
-  $('#app').classList.remove('msg-on');
   // «Друзья» и «Новости» показываются только когда чат включён (SOCIAL_ENABLED в config.py)
   const nav = VIEWS.filter(([k]) => S.social || (k !== 'friends' && k !== 'news')).map(([k, label, ic]) => {
     const GROUP = { home: 'grp_game', friends: 'grp_social', mods: 'lib_content', skins: 'grp_skins' };
@@ -176,8 +174,7 @@ function go(view) {
   const was = S.view;
   if (was !== view && content()) content().scrollTop = 0;
   S.view = view;
-  // Вход в «Друзья» и выход из них меняют всю оболочку (мессенджер <-> обычный лаунчер)
-  if (view === 'friends' || was === 'friends') shell();
+  if (content()) content().classList.toggle('friends-view', view === 'friends');
   if (view === 'versions' && was !== view) S.vers.loader = S.st.loader;
   if (view === 'mods') S.mods.kind = 'mod';
   if (view === 'resourcepacks') S.mods.kind = 'resourcepack';

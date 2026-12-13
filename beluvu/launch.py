@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import coins, custom_installs, instance, java, loaders, modrinth, paths, presence, settings, skins, versions
 from .config import APP_VERSION
@@ -119,18 +119,19 @@ def load_version_chain(vid):
 def _parallel(items, fn, workers=12, on_done=None):
     if not items:
         return
-    done = [0]
     total = len(items)
 
-    def wrap(item):
-        fn(item)
-        done[0] += 1
-        if on_done:
-            on_done(done[0], total)
-
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        for f in [ex.submit(wrap, it) for it in items]:
-            f.result()
+        futures = [ex.submit(fn, item) for item in items]
+        try:
+            for done, f in enumerate(as_completed(futures), 1):
+                f.result()
+                if on_done:
+                    on_done(done, total)
+        except BaseException:
+            for f in futures:
+                f.cancel()
+            raise
 
 
 def ensure_client(vjson, on_progress=None):
@@ -185,7 +186,7 @@ def prepare_libraries(vchain, natives_dir, say, status):
 
     status('Загрузка библиотек…', 0)
     _parallel(todo, lambda t: download(t[0], t[1], sha1=t[2]),
-              on_done=lambda d, t: status('Загрузка библиотек…', d / t))
+              on_done=lambda d, t: status(f'Загрузка библиотек… {d} / {t}', d / t))
 
     os.makedirs(natives_dir, exist_ok=True)
     for art, excludes in natives:
@@ -211,14 +212,18 @@ def prepare_assets(vchain, status):
         download(ai['url'], idx, sha1=ai.get('sha1'))
     objects = (read_json(idx, {}) or {}).get('objects') or {}
     todo = []
+    seen = set()
     for o in objects.values():
         h = o['hash']
+        if h in seen:
+            continue
+        seen.add(h)
         dest = os.path.join(assets, 'objects', h[:2], h)
         if not os.path.exists(dest) or (o.get('size') and os.path.getsize(dest) != o['size']):
             todo.append((f'{ASSET_HOST}/{h[:2]}/{h}', dest, h))
     status('Загрузка ресурсов…', 0)
     _parallel(todo, lambda t: download(t[0], t[1], sha1=t[2]), workers=16,
-              on_done=lambda d, t: status('Загрузка ресурсов…', d / t))
+              on_done=lambda d, t: status(f'Загрузка ресурсов… {d} / {t}', d / t))
     return ai['id']
 
 
@@ -254,8 +259,11 @@ def gc_flags(ram_gb):
 AGENT_JAR = os.path.join('agent', 'friends-agent.jar')
 
 
-def agent_args(s):
+def agent_args(s, java_major=25):
     """-javaagent для «Друзей в игре»: конфиг с портом и токеном локального канала. Пусто, если выключено или агент не найден."""
+    # friends-agent.jar использует java.lang.classfile и собран с --release 25.
+    if int(java_major) < 25:
+        return []
     import secrets
     import socket
     jar = os.path.join(paths.resource_root(), AGENT_JAR)
@@ -301,6 +309,8 @@ def play(emit):
             pass
 
     def status(text, pct=None):
+        if pct is None or pct == 0:
+            say(text)
         emit({'type': 'status', 'text': text, 'pct': pct})
 
     try:
@@ -393,12 +403,12 @@ def play(emit):
         ram = (rec or {}).get('ramGb') or s.get('ramGb') or 4
         cmd = build_command(vchain, java_path, values, ram, log_args)
         import shlex
-        extra = shlex.split((rec or {}).get('jvmArgs') or '') + agent_args(s)
+        extra = shlex.split((rec or {}).get('jvmArgs') or '') + agent_args(s, major)
         if extra:
             # свои JVM-аргументы идут перед главным классом
             cut = cmd.index(vchain['mainClass'])
             cmd[cut:cut] = extra
-            say('Свои аргументы JVM: ' + ' '.join(extra))
+            say('Дополнительных аргументов JVM: ' + str(len(extra)))
         status('Запускаю игру…')
         say('Команда: ' + ' '.join(cmd[:3]) + ' … ' + vchain['mainClass'])
         creation = 0x08000000 if WIN else 0   # CREATE_NO_WINDOW

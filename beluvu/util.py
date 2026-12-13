@@ -1,5 +1,9 @@
 """Сеть, загрузка файлов с проверкой хеша, чтение/запись JSON. Только стандартная библиотека."""
 import hashlib
+import http.client
+import threading
+import time
+import tempfile
 import json
 import os
 import ssl
@@ -46,38 +50,77 @@ def post_json(url, body, timeout=30):
         return json.loads(r.read().decode('utf-8'))
 
 
-def download(url, dest, sha1=None, sha512=None, on_progress=None, timeout=1200):
-    """Качает в dest.part, сверяет хеш, потом переименовывает. on_progress(got, total)."""
-    os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
-    tmp = dest + '.part'
-    h1 = hashlib.sha1() if sha1 else None
-    h5 = hashlib.sha512() if sha512 else None
-    try:
-        with _open(url, None, timeout) as r, open(tmp, 'wb') as f:
-            total = int(r.headers.get('Content-Length') or 0)
-            got = 0
-            while True:
-                chunk = r.read(64 * 1024)
-                if not chunk:
-                    break
-                f.write(chunk)
-                got += len(chunk)
-                if h1:
-                    h1.update(chunk)
-                if h5:
-                    h5.update(chunk)
-                if on_progress:
-                    on_progress(got, total)
-    except BaseException:
-        _rm(tmp)
-        raise
-    if h1 and h1.hexdigest() != str(sha1).lower():
-        _rm(tmp)
-        raise HttpError('Не совпала контрольная сумма (sha1): ' + os.path.basename(dest))
-    if h5 and h5.hexdigest() != str(sha512).lower():
-        _rm(tmp)
-        raise HttpError('Не совпала контрольная сумма (sha512): ' + os.path.basename(dest))
-    os.replace(tmp, dest)
+_pool = threading.local()
+
+
+def _stream(url, timeout):
+    # Один TLS-канал на рабочий поток для тысяч небольших ресурсов.
+    if url.startswith('https://resources.download.minecraft.net/') and not _proxy:
+        conn = getattr(_pool, 'conn', None)
+        if conn is None:
+            conn = http.client.HTTPSConnection('resources.download.minecraft.net',
+                                               timeout=timeout, context=_SSL)
+            _pool.conn = conn
+        conn.request('GET', urllib.parse.urlsplit(url).path, headers={'User-Agent': UA})
+        response = conn.getresponse()
+        if response.status == 200:
+            return response
+        response.close()
+        conn.close()
+        _pool.conn = None
+    return _open(url, None, timeout)
+
+
+_proxy = urllib.request.getproxies().get('https')
+
+
+def download(url, dest, sha1=None, sha512=None, on_progress=None, timeout=15):
+    """Тайм-аут одного чтения. Повторяем временные сбои, не заменяя рабочий файл."""
+    dest = os.fspath(dest)
+    folder = os.path.dirname(dest) or '.'
+    os.makedirs(folder, exist_ok=True)
+    for attempt in range(3):
+        tmp = None
+        try:
+            checks = [(hashlib.new(algo), expected.lower()) for algo, expected
+                      in (('sha1', sha1), ('sha512', sha512)) if expected]
+            with _stream(url, timeout) as r, tempfile.NamedTemporaryFile(
+                    dir=folder, suffix='.part', delete=False) as f:
+                tmp = f.name
+                total = int(r.headers.get('Content-Length') or 0)
+                got = 0
+                while True:
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+                    for digest, _ in checks:
+                        digest.update(chunk)
+                    if on_progress:
+                        on_progress(got, total)
+            if total and got != total:
+                raise HttpError('Неполная загрузка')
+            for digest, expected in checks:
+                if digest.hexdigest() != expected:
+                    raise HttpError('Не совпала контрольная сумма ' + digest.name)
+            os.replace(tmp, dest)
+            tmp = None
+            return
+        except (OSError, http.client.HTTPException, HttpError) as exc:
+            conn = getattr(_pool, 'conn', None)
+            if conn:
+                conn.close()
+                _pool.conn = None
+            if str(exc).startswith(('HTTP 400:', 'HTTP 401:', 'HTTP 403:', 'HTTP 404:')):
+                raise
+            if attempt == 2:
+                host = urllib.parse.urlsplit(url).hostname
+                raise HttpError(f'Не удалось скачать {os.path.basename(dest)} с {host} за 3 попытки: {exc}') from exc
+        finally:
+            if tmp:
+                _rm(tmp)
+        time.sleep(0.5 * (attempt + 1))
 
 
 def file_hash(path, algo):

@@ -46,7 +46,7 @@ input { accent-color:var(--blue) }
 .tool:hover { color:var(--text) }
 .landscape {
   min-height:clamp(224px,32vh,340px); border-radius:18px; padding:26px 34px;
-  background:linear-gradient(90deg,rgba(8,10,31,.94),rgba(14,15,44,.68) 30%,transparent 65%),#151829 url(assets/lake.png) center 53% / cover;
+  background:#1b1721; isolation:isolate; overflow:hidden; position:relative;
   color:#fff; display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
 }
 .launch-state { display:flex; align-items:center; gap:9px; font-size:13px; font-weight:600; color:#f0f2ff }
@@ -146,7 +146,7 @@ input { accent-color:var(--blue) }
 
 .ni-seg button {padding:10px 4px; white-space:nowrap}
 .friends-login {display:grid; grid-template-columns:1.04fr 1fr; border:1px solid var(--line); background:var(--surface); border-radius:22px; overflow:hidden; min-height:400px; height:100%}
-.friends-picture {display:flex; flex-direction:column; justify-content:end; padding:36px; color:white; background:linear-gradient(0deg,#11122fef,transparent 65%),url(assets/lake.png) 73% center/cover}
+.friends-picture {display:flex; flex-direction:column; justify-content:end; padding:36px; color:white; background:#1b1721; isolation:isolate; position:relative; overflow:hidden}
 .friends-picture strong {font-size:38px; letter-spacing:-1px}
 .friends-picture p,.friends-form p {line-height:1.6; margin:10px 0; max-width:32ch; font-size:15px}
 .friends-form {align-self:center; justify-self:center; padding:24px; width:min(100%,390px)}
@@ -158,13 +158,54 @@ input { accent-color:var(--blue) }
 .google-sign:hover {background:#f1f5ff}
 .friends-form .google-sign {width:100%}
 #frGoogle {margin:20px 0}
-.msg-top .msg-home {font-weight:600; border:1px solid currentColor; border-radius:9px; color:inherit; background:transparent; padding:5px 13px; margin-right:12px; cursor:pointer}
-.msg-app .msg-me {padding:14px 12px; margin-bottom:8px; font-weight:700}
-.msg-app .msg-me small {display:block; opacity:.72; font-weight:400; margin-top:3px}
-.msg-app .msg-me .av {background:#6355e4; color:white}
-.msg-app .msg-list .fr-row {border-radius:11px}
-.msg-app .msg-list .fr-row.on {background:#6355e422}
-.msg-app .msg-list .chat-row .av {background:#6355e4; color:white}
+/* Leave the screenshot's top edge outside both visible areas. */
+.landscape::before,.friends-picture::before {
+  content:""; position:absolute; z-index:-2; inset:-12% 0 0;
+  background:url(assets/terrain.png) center bottom / cover no-repeat;
+}
+.landscape::after,.friends-picture::after {
+  content:""; position:absolute; z-index:-1; inset:0;
+  background:linear-gradient(90deg,#131321f5,#201a32bf 50%,#17122135);
+}
+.friends-picture::after {background:linear-gradient(0deg,#11121ff7,#22172a35 78%)}
+.friends-view {min-height:0}
+.friends-workspace {
+  display:grid; grid-template-columns:minmax(210px, 29%) minmax(0, 1fr);
+  gap:14px; height:100%; min-height:340px;
+}
+.friends-workspace .msg-list,.friends-workspace .msg-convo {
+  min-width:0; border:1px solid var(--line); border-radius:18px; background:var(--surface);
+}
+.friends-workspace .msg-list {padding:10px; overflow:hidden}
+.friends-workspace .fr-row {min-height:44px; margin:2px 0; gap:10px; border-radius:11px}
+.friends-workspace .fr-row > span:last-child {min-width:0; overflow-wrap:anywhere}
+.friends-workspace .fr-row.on {background:var(--tint); color:var(--accent-strong)}
+.friends-workspace .fr-row.on .muted {color:var(--mute)}
+.friends-workspace .fr-row .av,.friends-workspace .fr-row.on .av {
+  border-radius:10px; background:var(--panel-2); color:var(--accent-strong);
+}
+.friends-workspace .msg-me {border:1px solid var(--line); padding:10px; margin:0 0 8px; background:var(--panel-2)}
+.friends-workspace .msg-me small {display:block; color:var(--mute); margin-top:3px}
+.friends-workspace .msg-sect {display:flex; justify-content:space-between; gap:6px; padding:18px 8px 7px}
+.friends-workspace .msg-search {padding:0 4px 8px; gap:0; position:relative}
+.friends-workspace .msg-search svg {width:17px; height:17px; position:absolute; left:15px; pointer-events:none}
+.friends-workspace .msg-search .input {padding-left:34px; width:100%}
+.friends-workspace .fr-list {padding:0 3px}
+.friends-workspace .chat-head {min-height:54px; padding:10px 18px; background:var(--surface)}
+.friends-workspace .msgs {background:var(--panel-2)}
+.friends-workspace .msgs .empty {margin:16px auto; max-width:440px}
+.friends-workspace .msg {max-width:min(86%,650px); border-radius:14px; overflow-wrap:anywhere}
+.friends-workspace .fr-compose {padding:12px; background:var(--surface)}
+.friends-workspace .fr-compose .input {min-width:0}
+.friends-workspace .prof,.friends-workspace .tgp {width:100%; max-width:none}
+.friends-workspace .prof {padding:18px}
+.friends-workspace .tgp-cover {background:linear-gradient(115deg,var(--tint),var(--panel-2))}
+.friends-workspace .gift-grid {margin:8px 0; gap:12px}
+.friends-workspace .gift-btn {text-align:left; padding:6px; border-radius:14px; background:var(--panel-2)}
+.friends-workspace .gift-btn:hover {border-color:var(--accent-strong)}
+.gift-img,.nft-art {overflow:hidden; border-radius:10px}
+.nft-art .nft-bg,.gift-prev .nft-bg {object-fit:cover}
+.nft-art .nft-fig,.gift-prev .nft-fig {inset:8%; width:84%; height:84%; object-fit:contain}
 
-.msg-app .msg-list .fr-row.on {color:inherit}
-.msg-app .msg-rail svg,.msg-app .msg-search svg {width:20px; height:20px}
+.nft-filters {position:absolute; pointer-events:none}
+.nft-art .nft-fig,.gift-prev .nft-fig {filter:url(#nft-clean-edge)}

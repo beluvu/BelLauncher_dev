@@ -10,6 +10,14 @@
   <link rel="stylesheet" href="library.css">
 </head>
 <body>
+  <svg class="nft-filters" aria-hidden="true" width="0" height="0">
+    <defs>
+      <filter id="nft-clean-edge" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="erode" radius="0.55" result="inside"/>
+        <feComposite in="SourceGraphic" in2="inside" operator="in"/>
+      </filter>
+    </defs>
+  </svg>
   <div id="app" class="app"></div>
   <div id="toasts" aria-live="polite"></div>
   <script src="i18n.js"></script>

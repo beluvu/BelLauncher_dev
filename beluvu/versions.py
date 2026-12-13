@@ -15,7 +15,7 @@ def _manifest():
         return _mem['data']
     cache = os.path.join(paths.data(), 'manifest-cache.json')
     try:
-        data = fetch_json(MANIFEST)
+        data = fetch_json(MANIFEST, timeout=8)
         _mem.update(t=time.time(), data=data)
         os.makedirs(paths.data(), exist_ok=True)
         with open(cache, 'w', encoding='utf-8') as f:
@@ -39,12 +39,22 @@ def list_versions():
 
 
 def version_json(vid):
+    # Не блокировать повторный запуск уже подготовленной версии ожиданием сети.
+    if vid in magma.MATRIX:
+        cached = read_json(os.path.join(paths.root(), 'versions', vid, vid + '.json'), None)
+        if cached and cached.get('id') == vid and cached.get('downloads', {}).get('client'):
+            return cached
     try:
         m = _manifest()
         v = next((x for x in m['versions'] if x['id'] == vid), None)
         if not v:
             raise ValueError('Версия ' + vid + ' не найдена в списке Mojang')
-        return fetch_json(v['url'])
+        for attempt in range(3):
+            try:
+                return fetch_json(v['url'], timeout=8)
+            except Exception:
+                if attempt == 2:
+                    raise
     except Exception:
         local = read_json(os.path.join(paths.root(), 'versions', vid, vid + '.json'), None)
         if local:

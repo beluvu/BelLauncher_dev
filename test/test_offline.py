@@ -272,6 +272,15 @@ def write_pack(slug, pid='P1', mc='1.21.4', loader='fabric'):
 
 
 class TestInstalls(Base):
+    def test_missing_version_is_not_a_game(self):
+        os.makedirs(os.path.join(paths.instances_root(), 'None-fabric'), exist_ok=True)
+        settings._save({**settings.get(), 'version': 'None'})
+        self.assertIsNone(settings.get()['version'])
+        self.assertFalse(installs.list_installs(settings.get()))
+        with self.assertRaises(ValueError):
+            installs.select('ver:None|vanilla')
+
+
     def test_version_entry_is_listed_and_active(self):
         settings.update({'version': '1.21.4', 'loader': 'fabric'})
         items = installs.list_installs(settings.get())
