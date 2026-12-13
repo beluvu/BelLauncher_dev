@@ -35,5 +35,8 @@ def profile(mc):
             os.replace(tmp, dest)
         finally:
             tmp.unlink(missing_ok=True)
+    title = ROOT / 'magma-title.jar'
+    if title.is_file():
+        data['arguments']['jvm'].append('-Dfabric.addMods=' + str(title.resolve()))
     return data
 

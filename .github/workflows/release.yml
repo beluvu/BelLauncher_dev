@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Тег релиза, например v1.3.1'
+        description: 'Тег релиза, например v1.3.2'
         required: true
-        default: 'v1.3.1'
+        default: 'v1.3.2'
 
 permissions:
   contents: write
@@ -53,6 +53,13 @@ jobs:
           --exclude-module tkinter --exclude-module unittest --exclude-module pydoc
           --collect-all webview --exclude-module PyQt6 --exclude-module qtpy main.py
 
+      - name: Verify packaged Magma title module
+        shell: pwsh
+        run: |
+          $source = (Get-FileHash 'agent/magma/magma-title.jar').Hash
+          $bundled = (Get-FileHash 'dist/BeluvuLauncher/_internal/agent/magma/magma-title.jar').Hash
+          if ($source -ne $bundled) { throw 'Magma title module mismatch' }
+
       - name: Zip for updates
         shell: pwsh
         run: |
@@ -94,8 +101,8 @@ jobs:
           fail_on_unmatched_files: true
           tag_name: ${{ steps.version.outputs.tag }}
           body: |
-            Вкладка «Друзья» использует общую навигацию и тему лаунчера. Обновлены чат, профили и отображение NFT.
-            На главной и на экране входа новый фон. Исправлены белый экран на Windows, повторные загрузки файлов Minecraft и запуск версий на Java 17/21.
+            В главном меню Minecraft при запуске через Magma Core теперь отображается название загрузчика и выбранная версия игры, например «Magma Core (26.3)».
+            Модуль входит в установщик и архив обновления. Он подключается автоматически для всех 22 профилей Magma Core.
 
             Установщик: BeluvuLauncherSetup.exe. Для автообновления лаунчера нужен zip.
             Ссылка для обновления (zip): https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}/BeluvuLauncher.zip

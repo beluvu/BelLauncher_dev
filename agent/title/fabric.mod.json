@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "magma_title",
+  "version": "1.0.0",
+  "name": "Magma Core Title",
+  "environment": "client",
+  "mixins": [
+    "magma-title.mixins.json"
+  ]
+}

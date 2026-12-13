@@ -18,6 +18,9 @@ class MagmaTest(unittest.TestCase):
                     profile = json.loads((Path(root)/'versions'/vid/(vid+'.json')).read_text())
                     self.assertEqual(profile['inheritsFrom'], mc)
                     self.assertEqual(profile['mainClass'], 'io.github.magma.launch.MagmaClient')
+                    title = magma.ROOT / 'magma-title.jar'
+                    self.assertTrue(title.is_file())
+                    self.assertIn('-Dfabric.addMods=' + str(title.resolve()), profile['arguments']['jvm'])
                     libraries = [lib['name'] for lib in profile['libraries']]
                     self.assertIn('io.github.magma:magma-core:' + magma.VERSION, libraries)
                     self.assertFalse(any('fabric-loader:' in lib for lib in libraries))

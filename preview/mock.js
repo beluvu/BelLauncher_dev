@@ -36,7 +36,7 @@
     social_players: () => ({ok:true,data:[{nick:'Alex',online:true},{nick:'Snow',online:false}]}),
     social_chat: () => ({ok:true,data:[]}),
     social_dm_unread: () => ({ok:true,data:[]}),
-    state_get: () => ({ settings, info:{version:'1.3.1',social:true}, running:false }),
+    state_get: () => ({ settings, info:{version:'1.3.2',social:true}, running:false }),
     state_set: patch => {
       Object.assign(settings,patch);
       if (patch.version || patch.loader) {
